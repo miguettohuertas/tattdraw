@@ -8,6 +8,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Adicionado
 
+- Salvar projeto: o trabalho é salvo sozinho no aparelho (IndexedDB) pouco depois de cada
+  mudança e volta ao abrir o app. Só as camadas alteradas são regravadas (ADR 0010).
+- Painel Projeto (ícone de pasta) com nome do projeto, hora do último salvamento, **Novo**,
+  **Abrir** e **Salvar arquivo** (`.tattdraw`, um ZIP com `project.json` e um PNG por camada).
+  Ctrl+S salva na hora.
+- Pacote `@tattdraw/project-format`: formato com versão, conferência de arquivos abertos,
+  empacotamento em ZIP e plano do que regravar, com testes.
 - Braço (do cotovelo à axila), com bíceps, tríceps e deltoide e medidas próprias: comprimento,
   cotovelo, bíceps e axila (ADR 0009).
 - Escolha da parte do corpo no painel Corpo. Cada parte guarda o seu desenho, com camadas e
@@ -44,6 +51,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Alterado
 
+- Abaixo de 860 px, os botões de ícone ficaram um pouco mais estreitos (a altura não muda),
+  para a barra continuar numa linha com o botão novo do projeto.
+- Num campo de texto, as teclas B, E, [, ], Ctrl+Z e Ctrl+Y agem no texto, não no desenho.
 - `@tattdraw/body`: o gerador do antebraço virou um gerador de membros (`buildLimb`) com uma
   receita por parte (`BODY_PARTS`). As medidas passaram a ter nomes genéricos (`distalCm`,
   `peakCm`, `proximalCm`).

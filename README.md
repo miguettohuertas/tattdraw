@@ -6,8 +6,8 @@ tablets e celulares Android.
 
 > Estado atual: **prova de conceito**. Dá para escolher a parte do corpo (antebraço ou braço),
 > ajustá-la às medidas do cliente, pintar com caneta ou mouse, escolher cor e tamanho, apagar,
-> desfazer, trabalhar em camadas e aplicar desenhos prontos. Ainda faltam salvar o trabalho,
-> outras partes do corpo e vídeo.
+> desfazer, trabalhar em camadas e aplicar desenhos prontos. O trabalho é salvo sozinho no
+> aparelho e pode ir para um arquivo. Ainda faltam outras partes do corpo e vídeo.
 
 ## Como usar
 
@@ -25,6 +25,8 @@ tablets e celulares Android.
 | Botão ↶ ou Ctrl+Z                                    | Desfaz a última ação                              |
 | Botão ↷, Ctrl+Y ou Ctrl+Shift+Z                      | Refaz a ação desfeita                             |
 | Ícone de folhas empilhadas                           | Abre e fecha o painel de camadas (Esc fecha)      |
+| Ícone de pasta                                       | Abre e fecha o painel Projeto (salvar e abrir)    |
+| Ctrl+S                                               | Salva no aparelho na hora                         |
 | Ícone de régua                                       | Abre e fecha o painel Corpo (parte e medidas)     |
 | Ícone de imagem                                      | Importa um desenho pronto para usar como carimbo  |
 
@@ -79,6 +81,27 @@ Cada parte é gerada a partir de quatro medidas, tiradas do cliente com uma fita
 mudar depois. "Restaurar medidas" volta a parte atual ao padrão dela. Mudar as medidas não
 entra no histórico. Detalhes em `docs/adr/0008-antebraco-parametrico.md` e
 `docs/adr/0009-partes-do-corpo.md`.
+
+### Projeto (salvar e abrir)
+
+**O projeto é salvo sozinho neste aparelho**, pouco depois de cada mudança e na hora em que o app
+vai para o fundo. Ao abrir o app de novo, ele volta como estava: partes do corpo, medidas,
+camadas e desenho. O painel Projeto mostra a hora do último salvamento.
+
+| No painel          | Resultado                                                         |
+| ------------------ | ----------------------------------------------------------------- |
+| Nome do projeto    | Por exemplo, o nome do cliente; vira o nome do arquivo            |
+| **Novo**           | Começa um projeto vazio (pede confirmação se houver desenho)      |
+| **Abrir**          | Abre um arquivo `.tattdraw` no lugar do projeto atual             |
+| **Salvar arquivo** | Baixa o projeto num arquivo `.tattdraw` (cópia ou outro aparelho) |
+
+O aparelho guarda **um projeto por vez**: "Novo" e "Abrir" substituem o atual. Para guardar um
+projeto antes de começar outro, use "Salvar arquivo". O arquivo é um ZIP comum, com o
+`project.json` e um PNG por camada.
+
+O desfazer não é salvo: depois de abrir um projeto ou recarregar a página, o histórico começa
+vazio. Se o salvamento falhar (por exemplo, sem espaço), o ícone de pasta fica vermelho e um aviso
+aparece. Detalhes em `docs/adr/0010-salvar-projeto.md`.
 
 ### Carimbo (desenho pronto)
 
@@ -143,14 +166,15 @@ tattdraw/
 ├─ packages/
 │  ├─ body/               # partes do corpo geradas por medidas (antebraço e braço)
 │  ├─ paint-engine/       # lógica de pintura, sem UI e sem three.js (testável)
+│  ├─ project-format/     # arquivo de projeto (.tattdraw) com versão, sem UI (testável)
 │  └─ viewer/             # cena 3D: câmera, luzes, modelo, materiais
 ├─ assets/                # modelos .glb e texturas (Git LFS) + licenças
 ├─ docs/adr/              # registro das decisões de arquitetura
 └─ .github/workflows/     # CI: verificações automáticas a cada push
 ```
 
-Ainda vão entrar: `packages/project-format` (arquivo de projeto com versão), `packages/recorder`
-(gravação de vídeo) e `apps/mobile` (Capacitor para Android).
+Ainda vão entrar: `packages/recorder` (gravação de vídeo) e `apps/mobile` (Capacitor para
+Android).
 
 A regra principal: **`apps/` usa `packages/`, nunca o contrário**, e `paint-engine` não depende de
 nada visual. Assim a lógica difícil pode ser testada sozinha.
