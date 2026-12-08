@@ -19,7 +19,7 @@ function formatCm(value: number): string {
  * circunferências); só mudam os nomes, os limites e as explicações, que vêm de `BODY_PARTS`.
  * Assim, uma parte nova no pacote `@tattdraw/body` aparece aqui sem mudar este arquivo.
  */
-export function setupBodyPanel(viewer: Viewer): () => void {
+export function setupBodyPanel(viewer: Viewer): { render: () => void; detach: () => void } {
   const partsContainer = getElement<HTMLElement>('#body-parts');
   const fieldsContainer = getElement<HTMLElement>('#body-fields');
   const resetButton = getElement<HTMLButtonElement>('#body-reset');
@@ -98,5 +98,6 @@ export function setupBodyPanel(viewer: Viewer): () => void {
   });
 
   render();
-  return detachDropdown;
+  // `render` fica disponível para quando outro projeto é aberto (parte e medidas mudam).
+  return { render, detach: detachDropdown };
 }

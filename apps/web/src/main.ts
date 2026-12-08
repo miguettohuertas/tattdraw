@@ -2,10 +2,11 @@ import { createViewer } from '@tattdraw/viewer';
 import { setupBodyPanel } from './body-panel';
 import { setupBrushControls } from './brush-controls';
 import { setupDecalControls } from './decal-controls';
-import { getElement } from './dom';
+import { getElement, isTypingIn } from './dom';
 import { startFpsMeter } from './fps';
 import { decorateIcons } from './icons';
 import { setupLayersPanel } from './layers-panel';
+import { setupProjectPanel } from './project-panel';
 import { showToast } from './toast';
 import './style.css';
 
@@ -41,20 +42,32 @@ const viewer = createViewer(canvas, {
   },
   onLayersChange: layersPanel.render,
   onPaintBlocked: () => showToast('Esta camada está oculta. Mostre a camada para desenhar nela.'),
+  // `project` é criado logo abaixo; o viewer só avisa de mudanças depois, quando já existe.
+  onProjectChange: () => project.changed(),
 });
 layersPanel.render(viewer.getLayers());
 
 const detachBrushControls = setupBrushControls(viewer);
 const detachDecalControls = setupDecalControls(viewer);
-const detachBodyPanel = setupBodyPanel(viewer);
+const bodyPanel = setupBodyPanel(viewer);
+const project = setupProjectPanel(viewer, bodyPanel.render);
 
 undoButton.addEventListener('click', () => viewer.undo());
 redoButton.addEventListener('click', () => viewer.redo());
 
-// Atalhos: Ctrl+Z desfaz; Ctrl+Y ou Ctrl+Shift+Z refaz (no Mac, Cmd no lugar de Ctrl).
+// Atalhos: Ctrl+Z desfaz; Ctrl+Y ou Ctrl+Shift+Z refaz; Ctrl+S salva agora (no Mac, Cmd no
+// lugar de Ctrl). Num campo de texto, Ctrl+Z e Ctrl+Y desfazem o texto, não o desenho.
 const onKeyDown = (e: KeyboardEvent): void => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const key = e.key.toLowerCase();
+  if (key === 's') {
+    e.preventDefault(); // sem isso, o navegador abriria "Salvar página"
+    void project.saveNow().then((ok) => {
+      if (ok) showToast('Projeto salvo neste aparelho.');
+    });
+    return;
+  }
+  if (isTypingIn(e)) return;
   if (key === 'z' && !e.shiftKey) {
     e.preventDefault();
     viewer.undo();
@@ -74,7 +87,8 @@ import.meta.hot?.dispose(() => {
   window.removeEventListener('keydown', onKeyDown);
   detachBrushControls();
   detachDecalControls();
-  detachBodyPanel();
+  bodyPanel.detach();
+  project.detach();
   layersPanel.detach();
   stopFps();
   viewer.dispose();

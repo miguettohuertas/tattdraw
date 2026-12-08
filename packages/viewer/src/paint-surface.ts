@@ -36,7 +36,33 @@ interface Layer {
   ctx: CanvasRenderingContext2D;
   /** Verdadeiro enquanto a camada está toda transparente (evita "limpar" repetido). */
   blank: boolean;
+  /** Muda a cada alteração dos pixels: diz ao salvamento quais camadas regravar. */
+  revision: number;
 }
+
+/** Uma camada como o salvamento a vê: as informações, sem os pixels. */
+export interface LayerSnapshot extends LayerInfo {
+  blank: boolean;
+  revision: number;
+}
+
+export interface SurfaceSnapshot {
+  activeId: string;
+  /** De baixo para cima. */
+  layers: LayerSnapshot[];
+}
+
+/** Uma camada lida de um projeto salvo. `image` é `null` para camada vazia. */
+export interface LayerToLoad extends LayerInfo {
+  image: CanvasImageSource | null;
+}
+
+/**
+ * Contador de revisões, único no app inteiro. Um número que nunca se repete evita confundir uma
+ * camada nova com uma antiga de mesmo id (por exemplo, depois de abrir outro projeto).
+ */
+let lastRevision = 0;
+const nextRevision = (): number => ++lastRevision;
 
 /**
  * Um item do histórico. Cada item diz como VOLTAR um passo; ao ser aplicado, devolve o item
@@ -95,6 +121,8 @@ export class PaintSurface {
   onLayersChange: ((state: LayersState) => void) | null = null;
   /** Chamado quando alguém tenta pintar numa camada oculta. */
   onPaintBlocked: (() => void) | null = null;
+  /** Chamado sempre que algo que vai para o projeto salvo muda (pixels, camadas, opacidade...). */
+  onChange: (() => void) | null = null;
 
   private readonly composite: HTMLCanvasElement;
   private readonly compositeCtx: CanvasRenderingContext2D;
@@ -153,6 +181,18 @@ export class PaintSurface {
       layers: this.layers.map((layer) => ({ ...layer.info })),
       activeId: this.active.info.id,
       canAdd: this.layers.length < this.maxLayers,
+    };
+  }
+
+  /** O que o salvamento precisa saber, sem copiar pixels. */
+  get snapshot(): SurfaceSnapshot {
+    return {
+      activeId: this.active.info.id,
+      layers: this.layers.map((layer) => ({
+        ...layer.info,
+        blank: layer.blank,
+        revision: layer.revision,
+      })),
     };
   }
 
@@ -217,6 +257,7 @@ export class PaintSurface {
     ctx.globalCompositeOperation = 'source-over';
 
     if (tool === 'pen') layer.blank = false;
+    layer.revision = nextRevision();
     this.strokeBounds = includeEllipse(this.strokeBounds, center.x, center.y, rx, ry);
     this.pending = includeEllipse(this.pending, center.x, center.y, rx, ry);
   }
@@ -243,6 +284,7 @@ export class PaintSurface {
     this.syncBackup(layer);
     layer.ctx.clearRect(0, 0, this.size, this.size);
     layer.blank = true;
+    layer.revision = nextRevision();
     this.commit(layer, { x: 0, y: 0, width: this.size, height: this.size });
   }
 
@@ -279,6 +321,7 @@ export class PaintSurface {
       this.syncBackup(layer);
       layer.ctx.drawImage(image, 0, 0, this.size, this.size);
       layer.blank = false;
+      layer.revision = nextRevision();
       this.commit(layer, { x: 0, y: 0, width: this.size, height: this.size });
       return 'active-layer';
     }
@@ -342,6 +385,57 @@ export class PaintSurface {
   }
 
   // ----------------------------------------------------------------------------------------
+  // Projeto salvo
+  // ----------------------------------------------------------------------------------------
+
+  /**
+   * Troca todas as camadas pelas de um projeto salvo. O histórico recomeça vazio: os passos de
+   * desfazer não são guardados no projeto (veja docs/adr/0010).
+   * As imagens são esticadas para o tamanho desta textura, se o projeto foi salvo em outro.
+   */
+  load(layers: readonly LayerToLoad[], activeId: string): void {
+    if (layers.length === 0) throw new Error('Um projeto precisa de pelo menos uma camada');
+    this.strokeActive = false;
+    this.strokeLayer = null;
+    this.strokeBounds = null;
+    this.backupLayer = null;
+    this.history.clear();
+
+    this.layers = layers.map(({ image, ...info }) => {
+      const [canvas, ctx] = createCanvas(this.size, this.size);
+      if (image) ctx.drawImage(image, 0, 0, this.size, this.size);
+      return { info: { ...info }, canvas, ctx, blank: !image, revision: nextRevision() };
+    });
+    this.active = this.findLayer(activeId) ?? (this.layers[this.layers.length - 1] as Layer);
+    // Os ids "layer-N" continuam únicos: a próxima camada nova pega um número acima dos salvos.
+    this.nextLayerNumber =
+      Math.max(
+        0,
+        ...this.layers.map((layer) => Number(/^layer-(\d+)$/.exec(layer.info.id)?.[1] ?? 0)),
+      ) + 1;
+    this.invalidateAll();
+    this.notifyLayers();
+    this.notifyHistory();
+  }
+
+  /**
+   * Codifica os pixels de uma camada como PNG.
+   * O navegador copia os pixels na hora da chamada e codifica depois, sem travar a tela; um traço
+   * feito durante a codificação não entra nesta imagem (e muda a revisão, então será gravado na
+   * próxima vez).
+   */
+  encodeLayer(id: string): Promise<Blob> {
+    const layer = this.findLayer(id);
+    if (!layer) return Promise.reject(new Error(`Camada ${id} não existe`));
+    return new Promise((resolve, reject) => {
+      layer.canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error(`Não deu para codificar a camada ${id}`));
+      }, 'image/png');
+    });
+  }
+
+  // ----------------------------------------------------------------------------------------
   // Histórico
   // ----------------------------------------------------------------------------------------
 
@@ -392,6 +486,7 @@ export class PaintSurface {
     this.onHistoryChange = null;
     this.onLayersChange = null;
     this.onPaintBlocked = null;
+    this.onChange = null;
     this.history.clear();
     this.texture.dispose();
   }
@@ -413,6 +508,7 @@ export class PaintSurface {
       canvas,
       ctx,
       blank: true,
+      revision: nextRevision(),
     };
   }
 
@@ -456,6 +552,7 @@ export class PaintSurface {
         pasteRegion(layer.ctx, entry.pixels, rect, 0, 0);
         pasteRegion(this.backupCtx, entry.pixels, rect, 0, 0);
         layer.blank = false;
+        layer.revision = nextRevision();
         this.invalidate(rect);
         return { ...entry, pixels: current };
       }
@@ -528,12 +625,16 @@ export class PaintSurface {
     this.invalidate({ x: 0, y: 0, width: this.size, height: this.size });
   }
 
+  // Toda mudança que o usuário vê passa por um destes avisos, então eles também avisam o
+  // salvamento (`onChange`). Avisar duas vezes não custa nada: o salvamento espera um pouco.
   private notifyHistory(): void {
     this.onHistoryChange?.(this.historyState);
+    this.onChange?.();
   }
 
   private notifyLayers(): void {
     this.onLayersChange?.(this.layersState);
+    this.onChange?.();
   }
 }
 

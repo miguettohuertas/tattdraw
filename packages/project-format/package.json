@@ -1,0 +1,14 @@
+{
+  "name": "@tattdraw/project-format",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Formato do arquivo de projeto do TattDraw (.tattdraw): o que é guardado, com versão, e como empacotar e conferir. Não depende de three.js nem de tela.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tattdraw/body": "^0.1.0",
+    "fflate": "0.8.3"
+  }
+}
