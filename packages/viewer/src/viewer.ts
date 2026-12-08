@@ -19,7 +19,7 @@ import type { DecalSettings } from './decal-tool';
 import { attachPaintInput } from './paint-input';
 import type { Brush } from './paint-input';
 import { PaintSurface } from './paint-surface';
-import type { HistoryState, LayersState } from './paint-surface';
+import type { HistoryState, LayersState, LayerSnapshot, LayerToLoad } from './paint-surface';
 
 export interface ViewerOptions {
   /** Lado da textura de pintura, em pixels. Padrão 2048. Use 4096 para testar o limite. */
@@ -33,6 +33,35 @@ export interface ViewerOptions {
   onPaintBlocked?: () => void;
   /** Parte do corpo mostrada ao abrir. Padrão: antebraço. */
   bodyPart?: BodyPartId;
+  /**
+   * Avisa quando algo que vai para o projeto salvo muda: desenho, camadas, medidas ou parte do
+   * corpo. Pode chegar várias vezes seguidas; quem salva deve esperar um pouco antes de gravar.
+   */
+  onProjectChange?: () => void;
+}
+
+/** O projeto aberto, sem os pixels: o que é preciso para salvar. */
+export interface ProjectState {
+  currentPart: BodyPartId;
+  textureSize: number;
+  /** Só as partes que já foram abertas. */
+  parts: {
+    id: BodyPartId;
+    measurements: LimbMeasurements;
+    activeLayerId: string;
+    layers: LayerSnapshot[];
+  }[];
+}
+
+/** Um projeto salvo, com as imagens das camadas já decodificadas, pronto para abrir. */
+export interface ProjectToLoad {
+  currentPart: BodyPartId;
+  parts: {
+    id: BodyPartId;
+    measurements: LimbMeasurements;
+    activeLayerId: string;
+    layers: LayerToLoad[];
+  }[];
 }
 
 export interface Viewer {
@@ -84,6 +113,17 @@ export interface Viewer {
    * estica junto. Não entra no histórico.
    */
   setMeasurements(changes: Partial<LimbMeasurements>): void;
+  /** Estado do projeto para salvar (medidas e camadas de cada parte aberta). */
+  getProjectState(): ProjectState;
+  /** Codifica uma camada como PNG, para salvar. */
+  encodeLayer(partId: BodyPartId, layerId: string): Promise<Blob>;
+  /**
+   * Abre um projeto salvo no lugar do atual. O histórico de desfazer recomeça vazio, a câmera
+   * volta ao início e um carimbo em posicionamento é descartado. Não chama `onProjectChange`.
+   */
+  loadProject(project: ProjectToLoad): void;
+  /** Começa um projeto vazio (antebraço com as medidas padrão). Não chama `onProjectChange`. */
+  resetProject(): void;
   /** Desfaz o último traço. Devolve `false` se não havia o que desfazer. */
   undo(): boolean;
   /** Refaz o último traço desfeito. Devolve `false` se não havia o que refazer. */
@@ -154,11 +194,13 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     surface.onHistoryChange = options.onHistoryChange ?? null;
     surface.onLayersChange = options.onLayersChange ?? null;
     surface.onPaintBlocked = options.onPaintBlocked ?? null;
+    surface.onChange = options.onProjectChange ?? null;
   };
   const disconnect = (surface: PaintSurface): void => {
     surface.onHistoryChange = null;
     surface.onLayersChange = null;
     surface.onPaintBlocked = null;
+    surface.onChange = null;
   };
   connect(current.surface);
 
@@ -215,6 +257,39 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     controls.enableDamping = true;
   };
 
+  /**
+   * Mostra a parte `id` (criando o documento dela, se preciso): troca a textura e a malha, volta
+   * a câmera ao início e faz os botões e o painel de camadas mostrarem o desenho desta parte.
+   * Quem chama já desligou a superfície anterior.
+   */
+  const show = (id: BodyPartId): void => {
+    partId = id;
+    current = documentFor(id);
+    connect(current.surface);
+    material.map = current.surface.texture;
+    rebuild();
+    resetCamera();
+    options.onHistoryChange?.(current.surface.historyState);
+    options.onLayersChange?.(current.surface.layersState);
+  };
+
+  /** Troca todos os documentos pelos de um projeto salvo (veja `Viewer.loadProject`). */
+  const loadProject = (project: ProjectToLoad): void => {
+    decal.stop();
+    disconnect(current.surface);
+    for (const doc of documents.values()) doc.surface.dispose();
+    documents.clear();
+    for (const part of project.parts) {
+      const surface = new PaintSurface(textureSize, SKIN_COLOR);
+      surface.load(part.layers, part.activeLayerId);
+      documents.set(part.id, {
+        measurements: clampBodyMeasurements(part.id, part.measurements),
+        surface,
+      });
+    }
+    show(project.currentPart);
+  };
+
   // Mantém a imagem nítida e sem distorção quando a tela muda de tamanho ou gira.
   const resize = (): void => {
     const width = canvas.clientWidth;
@@ -265,15 +340,8 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
       // Trocar no meio do posicionamento de um carimbo deixaria a imagem "solta": não deixamos.
       if (id === partId || decal.active) return;
       disconnect(current.surface);
-      partId = id;
-      current = documentFor(id);
-      connect(current.surface);
-      material.map = current.surface.texture;
-      rebuild();
-      resetCamera();
-      // Os botões e o painel de camadas passam a mostrar o desenho desta parte.
-      options.onHistoryChange?.(current.surface.historyState);
-      options.onLayersChange?.(current.surface.layersState);
+      show(id);
+      options.onProjectChange?.();
     },
     getMeasurements: () => ({ ...current.measurements }),
     setMeasurements(changes) {
@@ -282,7 +350,25 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
         ...changes,
       });
       rebuildPending = true;
+      options.onProjectChange?.();
     },
+    getProjectState() {
+      return {
+        currentPart: partId,
+        textureSize,
+        parts: [...documents].map(([id, doc]) => {
+          const { activeId, layers } = doc.surface.snapshot;
+          return { id, measurements: { ...doc.measurements }, activeLayerId: activeId, layers };
+        }),
+      };
+    },
+    encodeLayer(id, layerId) {
+      const doc = documents.get(id);
+      if (!doc) return Promise.reject(new Error(`A parte ${id} não está aberta`));
+      return doc.surface.encodeLayer(layerId);
+    },
+    loadProject,
+    resetProject: () => loadProject({ currentPart: options.bodyPart ?? 'forearm', parts: [] }),
     isPlacingDecal: () => decal.active,
     // Durante o posicionamento, desfazer mexeria nas camadas por baixo da imagem: suspendemos.
     undo: () => !decal.active && current.surface.undo(),
