@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tattdraw/body": "^0.1.0",
     "@tattdraw/paint-engine": "^0.1.0",
+    "@tattdraw/project-format": "^0.1.0",
     "@tattdraw/viewer": "^0.1.0"
   }
 }

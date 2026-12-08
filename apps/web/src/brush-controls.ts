@@ -1,7 +1,7 @@
 import type { BrushTool, Viewer } from '@tattdraw/viewer';
 import { DEFAULT_SETTINGS, formatSize, PALETTE, stepSize, toViewerBrush } from './brush-settings';
 import type { BrushSettings } from './brush-settings';
-import { getElement } from './dom';
+import { getElement, isTypingIn } from './dom';
 
 /**
  * Liga os controles do pincel (ferramenta, cor, tamanho) ao viewer.
@@ -83,7 +83,7 @@ export function setupBrushControls(viewer: Viewer): () => void {
 
   // Atalhos: B = pincel, E = borracha, [ e ] = diminuir e aumentar o tamanho.
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || viewer.isPlacingDecal()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || viewer.isPlacingDecal() || isTypingIn(e)) return;
     switch (e.key.toLowerCase()) {
       case 'b':
         chooseTool('pen');

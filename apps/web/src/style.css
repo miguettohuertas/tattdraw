@@ -301,8 +301,46 @@ body {
   color: var(--text-muted);
 }
 
-.panel-actions #body-reset {
+.panel-actions #body-reset,
+#project-panel .panel-actions button {
   flex: 1;
+}
+
+#project-panel {
+  width: 280px;
+}
+
+/* Campo de texto com o nome em cima (nome do projeto). */
+.text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.text-field input {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.text-field input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* O salvamento no aparelho falhou: o ícone do projeto fica marcado até voltar a salvar. */
+.topbar button.warn {
+  border-color: #e5484d;
+  color: #e5484d;
 }
 
 .panel-actions {
@@ -320,20 +358,25 @@ body {
 /* Abaixo de 860 px, apertamos a barra de cima para ela continuar numa linha só. */
 @media (max-width: 860px) {
   .topbar {
-    gap: 8px;
+    gap: 6px;
   }
 
   .group {
     gap: 6px;
   }
 
+  /* Mais estreitos, mas com a mesma altura: o dedo continua acertando. */
+  .topbar > .group > button.icon {
+    width: 40px;
+  }
+
   .swatch {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 
   .topbar .slider input {
-    width: 72px;
+    width: 60px;
   }
 }
 
