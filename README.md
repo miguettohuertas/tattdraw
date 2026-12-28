@@ -7,7 +7,8 @@ tablets e celulares Android.
 > Estado atual: **prova de conceito**. Dá para escolher a parte do corpo (antebraço ou braço),
 > ajustá-la às medidas do cliente, pintar com caneta ou mouse, escolher cor e tamanho, apagar,
 > desfazer, trabalhar em camadas e aplicar desenhos prontos. O trabalho é salvo sozinho no
-> aparelho e pode ir para um arquivo. Ainda faltam outras partes do corpo e vídeo.
+> aparelho e pode ir para um arquivo, e vira um vídeo para mandar ao cliente. Ainda faltam outras
+> partes do corpo e o app Android.
 
 ## Como usar
 
@@ -103,6 +104,29 @@ O desfazer não é salvo: depois de abrir um projeto ou recarregar a página, o 
 vazio. Se o salvamento falhar (por exemplo, sem espaço), o ícone de pasta fica vermelho e um aviso
 aparece. Detalhes em `docs/adr/0010-salvar-projeto.md`.
 
+### Vídeo para o cliente
+
+O ícone de câmera abre o painel Vídeo. **Antes de gravar, deixe a tela como quer que o vídeo
+comece**: aproxime e gire até a tatuagem aparecer bem. O vídeo parte desse enquadramento, e o
+membro gira em torno de si mesmo na frente da câmera.
+
+| No painel        | Opções                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| **Formato**      | Quadrado (1080 × 1080), Em pé (1080 × 1920, para status e Stories) ou Deitado         |
+| **Movimento**    | Volta inteira (360°) ou Vai e volta (45° para cada lado, para desenhos de um lado só) |
+| **Duração**      | 6, 10 ou 15 segundos                                                                  |
+| **Gravar vídeo** | Gera o vídeo. A tela mostra o progresso; Cancelar ou Esc interrompe                   |
+
+No formato Em pé, o membro aparece em pé, com o punho (ou o cotovelo, no braço) embaixo. O vídeo
+fica pronto em poucos segundos e abre numa janela, tocando em repetição:
+
+- **Compartilhar** manda o vídeo para outro app (WhatsApp, Instagram). Só aparece onde o sistema
+  permite, como no Chrome do Android.
+- **Baixar** salva o arquivo `.mp4`, com o nome do projeto e a data.
+
+O vídeo sai em MP4, que abre em qualquer celular. Se o aparelho não gravar MP4 ou 1080 px, a
+janela avisa que saiu em WebM ou menor. Detalhes em `docs/adr/0011-video.md`.
+
 ### Carimbo (desenho pronto)
 
 O ícone de imagem abre a galeria ou os arquivos. A imagem aparece no centro da tela, projetada
@@ -167,14 +191,14 @@ tattdraw/
 │  ├─ body/               # partes do corpo geradas por medidas (antebraço e braço)
 │  ├─ paint-engine/       # lógica de pintura, sem UI e sem three.js (testável)
 │  ├─ project-format/     # arquivo de projeto (.tattdraw) com versão, sem UI (testável)
+│  ├─ recorder/           # vídeo: movimento, formatos e gravação em MP4 (sem three.js)
 │  └─ viewer/             # cena 3D: câmera, luzes, modelo, materiais
 ├─ assets/                # modelos .glb e texturas (Git LFS) + licenças
 ├─ docs/adr/              # registro das decisões de arquitetura
 └─ .github/workflows/     # CI: verificações automáticas a cada push
 ```
 
-Ainda vão entrar: `packages/recorder` (gravação de vídeo) e `apps/mobile` (Capacitor para
-Android).
+Ainda vai entrar: `apps/mobile` (Capacitor para Android).
 
 A regra principal: **`apps/` usa `packages/`, nunca o contrário**, e `paint-engine` não depende de
 nada visual. Assim a lógica difícil pode ser testada sozinha.
