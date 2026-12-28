@@ -8,6 +8,7 @@ import { decorateIcons } from './icons';
 import { setupLayersPanel } from './layers-panel';
 import { setupProjectPanel } from './project-panel';
 import { showToast } from './toast';
+import { setupVideoPanel } from './video-panel';
 import './style.css';
 
 decorateIcons();
@@ -51,6 +52,7 @@ const detachBrushControls = setupBrushControls(viewer);
 const detachDecalControls = setupDecalControls(viewer);
 const bodyPanel = setupBodyPanel(viewer);
 const project = setupProjectPanel(viewer, bodyPanel.render);
+const detachVideoPanel = setupVideoPanel(viewer, () => project.getName());
 
 undoButton.addEventListener('click', () => viewer.undo());
 redoButton.addEventListener('click', () => viewer.redo());
@@ -89,6 +91,7 @@ import.meta.hot?.dispose(() => {
   detachDecalControls();
   bodyPanel.detach();
   project.detach();
+  detachVideoPanel();
   layersPanel.detach();
   stopFps();
   viewer.dispose();

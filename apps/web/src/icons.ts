@@ -35,6 +35,7 @@ const ICONS = {
     'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z',
   ],
   image: ['M4 5h16v14H4z', 'M4 16l5-5 4 4 2.5-2.5L20 17', 'M15 8.5a1.5 1.5 0 1 0 0 0.01'],
+  video: ['M3 7h12v10H3z', 'M15 10.5l6-3.5v10l-6-3.5'],
 } as const;
 
 export type IconName = keyof typeof ICONS;

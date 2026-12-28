@@ -19,6 +19,8 @@ export interface ProjectControls {
   changed(): void;
   /** Grava agora no aparelho. Devolve `false` se não deu. */
   saveNow(): Promise<boolean>;
+  /** Nome do projeto (pode ser vazio), para dar nome a arquivos como o vídeo. */
+  getName(): string;
   detach(): void;
 }
 
@@ -212,6 +214,7 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
 
   return {
     changed: () => saver?.schedule(),
+    getName: () => meta.name,
     async saveNow() {
       if (!saver) return false;
       saver.schedule();
