@@ -20,6 +20,7 @@ import { attachPaintInput } from './paint-input';
 import type { Brush } from './paint-input';
 import { PaintSurface } from './paint-surface';
 import type { HistoryState, LayersState, LayerSnapshot, LayerToLoad } from './paint-surface';
+import { videoFraming } from './video-framing';
 
 export interface ViewerOptions {
   /** Lado da textura de pintura, em pixels. Padrão 2048. Use 4096 para testar o limite. */
@@ -62,6 +63,22 @@ export interface ProjectToLoad {
     activeLayerId: string;
     layers: LayerToLoad[];
   }[];
+}
+
+/**
+ * A cena preparada para gravar um vídeo (veja `Viewer.beginVideoCapture`). Enquanto ela existe,
+ * a tela não se redesenha sozinha, a câmera não responde ao toque e nada é pintado.
+ */
+export interface VideoCapture {
+  /** O canvas de onde sai cada quadro, já no tamanho do vídeo. */
+  readonly canvas: HTMLCanvasElement;
+  /**
+   * Desenha um quadro com o membro girado `angle` radianos em torno do próprio eixo (o
+   * comprimento). Em 0, ele está como na tela.
+   */
+  renderFrame(angle: number): void;
+  /** Volta a cena ao normal: tamanho da tela, câmera e membro como estavam. */
+  end(): void;
 }
 
 export interface Viewer {
@@ -124,6 +141,12 @@ export interface Viewer {
   loadProject(project: ProjectToLoad): void;
   /** Começa um projeto vazio (antebraço com as medidas padrão). Não chama `onProjectChange`. */
   resetProject(): void;
+  /**
+   * Prepara a cena para gravar um vídeo de `width` × `height` pixels, partindo do enquadramento
+   * atual da tela (veja `videoFraming`). Devolve `null` durante o posicionamento de um carimbo
+   * ou se já há uma gravação. Chame `end` ao terminar, com ou sem sucesso.
+   */
+  beginVideoCapture(width: number, height: number): VideoCapture | null;
   /** Desfaz o último traço. Devolve `false` se não havia o que desfazer. */
   undo(): boolean;
   /** Refaz o último traço desfeito. Devolve `false` se não havia o que refazer. */
@@ -224,6 +247,9 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     disposeBodyGeometry(old);
   };
 
+  /** Há uma gravação de vídeo em andamento (veja `beginVideoCapture`). */
+  let capturing = false;
+
   // A pintura e o carimbo precisam escutar o canvas ANTES do OrbitControls (veja paint-input.ts).
   const brush: Brush = { ...DEFAULT_BRUSH, ...options.brush };
   const decal = new DecalTool(renderer, body, camera, SKIN_ROUGHNESS);
@@ -233,7 +259,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     target: body,
     getSurface: () => current.surface,
     brush,
-    enabled: () => !decal.active,
+    enabled: () => !decal.active && !capturing,
   });
   const detachDecal = attachDecalInput(canvas, decal);
 
@@ -292,6 +318,8 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
 
   // Mantém a imagem nítida e sem distorção quando a tela muda de tamanho ou gira.
   const resize = (): void => {
+    // Durante uma gravação, o canvas tem o tamanho do vídeo; a tela volta ao fim dela.
+    if (capturing) return;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) return;
@@ -304,12 +332,60 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
   observer.observe(canvas);
   resize();
 
-  renderer.setAnimationLoop(() => {
+  const drawFrame = (): void => {
     if (rebuildPending) rebuild();
     controls.update();
     current.surface.flush();
     renderer.render(scene, camera);
-  });
+  };
+  renderer.setAnimationLoop(drawFrame);
+
+  const beginVideoCapture = (width: number, height: number): VideoCapture | null => {
+    if (capturing || decal.active) return null;
+    capturing = true;
+    // Termina o que estava pendente (medidas, pintura) e para o embalo de um giro recente.
+    renderer.setAnimationLoop(null);
+    if (rebuildPending) rebuild();
+    current.surface.flush();
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    controls.enabled = false;
+
+    // O enquadramento é calculado com a câmera da tela, antes de mudar o tamanho.
+    const framing = videoFraming(camera.fov, camera.aspect, width, height);
+    const savedQuaternion = camera.quaternion.clone();
+    // Pixel por pixel: sem isso, uma tela de alta densidade dobraria o tamanho do vídeo.
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.fov = framing.fovDeg;
+    camera.updateProjectionMatrix();
+    camera.rotateZ(framing.roll);
+
+    let ended = false;
+    return {
+      canvas,
+      renderFrame(angle) {
+        if (ended) return;
+        body.rotation.x = angle;
+        body.updateMatrixWorld();
+        renderer.render(scene, camera);
+      },
+      end() {
+        if (ended) return;
+        ended = true;
+        body.rotation.x = 0;
+        body.updateMatrixWorld();
+        camera.quaternion.copy(savedQuaternion);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        capturing = false;
+        resize(); // volta o tamanho, a proporção e o campo de visão da tela
+        controls.enabled = true;
+        renderer.setAnimationLoop(drawFrame);
+      },
+    };
+  };
 
   return {
     setBrush(changes) {
@@ -338,7 +414,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     getBodyPart: () => partId,
     setBodyPart(id) {
       // Trocar no meio do posicionamento de um carimbo deixaria a imagem "solta": não deixamos.
-      if (id === partId || decal.active) return;
+      if (id === partId || decal.active || capturing) return;
       disconnect(current.surface);
       show(id);
       options.onProjectChange?.();
@@ -370,9 +446,11 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     loadProject,
     resetProject: () => loadProject({ currentPart: options.bodyPart ?? 'forearm', parts: [] }),
     isPlacingDecal: () => decal.active,
+    beginVideoCapture,
     // Durante o posicionamento, desfazer mexeria nas camadas por baixo da imagem: suspendemos.
-    undo: () => !decal.active && current.surface.undo(),
-    redo: () => !decal.active && current.surface.redo(),
+    // Durante uma gravação, mudaria o desenho no meio do vídeo.
+    undo: () => !decal.active && !capturing && current.surface.undo(),
+    redo: () => !decal.active && !capturing && current.surface.redo(),
     dispose() {
       renderer.setAnimationLoop(null);
       observer.disconnect();
