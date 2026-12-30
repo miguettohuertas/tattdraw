@@ -7,6 +7,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -74,9 +75,18 @@ export interface VideoCapture {
   readonly canvas: HTMLCanvasElement;
   /**
    * Desenha um quadro com o membro girado `angle` radianos em torno do próprio eixo (o
-   * comprimento). Em 0, ele está como na tela.
+   * comprimento). Em 0, ele está como na tela. `zoom` aproxima a câmera: 1 é a distância da
+   * tela, 2 é a metade dela.
    */
-  renderFrame(angle: number): void;
+  renderFrame(angle: number, zoom?: number): void;
+  /** Até onde `zoom` pode ir: os mesmos limites de aproximar e afastar da tela. */
+  readonly zoomRange: { min: number; max: number };
+  /**
+   * Para onde aponta o comprimento do membro no vídeo: um vetor de tamanho 1, com x para a
+   * direita e y para baixo, como na tela. Um ângulo positivo em `renderFrame` leva a pele que
+   * está de frente para a câmera na direção `(-y, x)`.
+   */
+  readonly axisOnScreen: { x: number; y: number };
   /** Volta a cena ao normal: tamanho da tela, câmera e membro como estavam. */
   end(): void;
 }
@@ -363,11 +373,30 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     camera.updateProjectionMatrix();
     camera.rotateZ(framing.roll);
 
+    // Zoom: a câmera anda na linha entre ela e o ponto em volta do qual gira na tela.
+    const savedPosition = camera.position.clone();
+    const distance = savedPosition.distanceTo(controls.target);
+    const zoomRange = {
+      min: Math.min(1, distance / controls.maxDistance),
+      max: Math.max(1, distance / controls.minDistance),
+    };
+
+    // O comprimento do membro (eixo X da cena) visto pela câmera. O y da câmera aponta para cima.
+    camera.updateMatrixWorld();
+    const axis = new Vector3(1, 0, 0).transformDirection(camera.matrixWorldInverse);
+    const axisLength = Math.hypot(axis.x, axis.y);
+    // Olhando o membro bem de ponta, ele não tem direção na tela: tratamos como deitado.
+    const axisOnScreen =
+      axisLength < 0.01 ? { x: 1, y: 0 } : { x: axis.x / axisLength, y: -axis.y / axisLength };
+
     let ended = false;
     return {
       canvas,
-      renderFrame(angle) {
+      zoomRange,
+      axisOnScreen,
+      renderFrame(angle, zoom = 1) {
         if (ended) return;
+        camera.position.lerpVectors(controls.target, savedPosition, 1 / zoom);
         body.rotation.x = angle;
         body.updateMatrixWorld();
         renderer.render(scene, camera);
@@ -377,6 +406,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
         ended = true;
         body.rotation.x = 0;
         body.updateMatrixWorld();
+        camera.position.copy(savedPosition);
         camera.quaternion.copy(savedQuaternion);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         capturing = false;
