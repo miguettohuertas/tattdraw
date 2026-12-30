@@ -13,6 +13,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
   em pé) e Deitado; movimentos Volta inteira e Vai e volta; 6, 10 ou 15 s. O vídeo é gerado
   quadro a quadro, sem perder quadros em aparelhos lentos, e abre numa janela com
   **Compartilhar** e **Baixar** (ADR 0011).
+- Modo **Ao vivo** no painel Vídeo: a pessoa gira o membro com o dedo ou o mouse e aproxima com a
+  pinça ou a roda enquanto grava, por até 60 s. O movimento é suavizado e tem embalo ao soltar.
 - Pacote `@tattdraw/recorder`: movimento, formatos, escolha do codec (MP4 com H.264, ou WebM) e
   gravação com o Mediabunny, carregado só na hora de gravar. Com testes.
 - `@tattdraw/viewer`: `beginVideoCapture`, que prepara a cena no tamanho do vídeo e devolve tudo

@@ -1,4 +1,4 @@
-# 0011 — Vídeo: gerado quadro a quadro, em MP4, com o membro girando
+# 0011 — Vídeo: em MP4, com o membro girando sozinho ou ao vivo
 
 - **Situação:** Aceita
 - **Data:** 2026-12-28
@@ -24,7 +24,7 @@ O vídeo vai quase sempre para o WhatsApp ou o Instagram, então precisa:
 - A escolha do codec (`pickEncoding`), também com testes.
 - A gravação em si (`recordVideo`).
 
-**O vídeo é gerado quadro a quadro, e não gravado ao vivo:**
+**Nos movimentos automáticos, o vídeo é gerado quadro a quadro:**
 
 - Para cada quadro, o viewer desenha a cena, a gravação copia o canvas e o codificador comprime a
   imagem antes do próximo quadro.
@@ -35,6 +35,23 @@ O vídeo vai quase sempre para o WhatsApp ou o Instagram, então precisa:
 - A alternativa, o `MediaRecorder` gravando o canvas ao vivo, depende do fps do aparelho. Num
   tablet que desenha a 40 fps, o vídeo engasga. Ele também grava em WebM no Chrome e no Android,
   formato que o WhatsApp não aceita em todos os aparelhos.
+
+**No modo Ao vivo, quem move o membro é a pessoa**, enquanto grava (`startLiveRecording`):
+
+- No teste do primeiro protótipo, a expectativa foi justamente mexer no modelo durante a
+  gravação. O movimento automático continua, porque é mais rápido e emenda na repetição.
+- Arrastar gira o membro em torno do próprio comprimento; pinça ou roda do mouse aproxima, com os
+  mesmos limites da tela. A câmera não gira em volta do membro, pelo mesmo motivo da luz.
+- Os gestos são suavizados (`LiveControl`), para o tremor da mão não ir para o vídeo. Ao soltar, o
+  membro continua no embalo, no máximo um quarto de volta, e para.
+- Aqui não dá para esperar o codificador, porque a mão não espera. Os quadros entram no ritmo do
+  relógio (`LiveClock`), e, se o codificador está ocupado, o quadro fica de fora e o anterior dura
+  mais. A velocidade do movimento é sempre a real.
+- O relógio só começa quando o codificador entrega o primeiro quadro. Ligar o codificador do
+  aparelho levou 0,4 s no computador de teste, e o vídeo começaria travado.
+- **Parar** termina e fica com o vídeo; **Cancelar** (ou Esc) descarta. Aos 60 s, o limite de um
+  Story, a gravação para sozinha.
+- Usa o mesmo codificador e o mesmo arquivo MP4 dos movimentos automáticos, não o `MediaRecorder`.
 
 **MP4 com H.264, pelo WebCodecs**, a codificação de vídeo do próprio navegador:
 
@@ -60,9 +77,9 @@ giratório:
 - **Volta inteira:** 360° em velocidade constante. Mostra a tatuagem de todos os lados.
 - **Vai e volta:** uma onda de ±45°, mais lenta nas pontas. Serve para um desenho de um lado só,
   que numa volta inteira passaria metade do tempo escondido.
-- Os dois terminam onde começaram, e o último quadro não repete o primeiro: a repetição emenda
+- Esses dois terminam onde começaram, e o último quadro não repete o primeiro: a repetição emenda
   sem quadro parado.
-- Durações de 6, 10 ou 15 s, sempre a 30 quadros por segundo.
+- Durações de 6, 10 ou 15 s nesses dois, sempre a 30 quadros por segundo.
 
 **O vídeo parte do enquadramento da tela** (`videoFraming`):
 
@@ -83,7 +100,8 @@ giratório:
 - Não precisa de uma segunda cena nem de copiar texturas.
 - A tela mostra o vídeo sendo gerado, inteiro e sem esticar (`object-fit: contain`), com o
   progresso e um botão Cancelar (ou Esc).
-- As barras somem, e uma camada por cima impede pintar ou girar sem querer. Desfazer, refazer e
+- As barras somem, e uma camada por cima impede pintar sem querer. No modo Ao vivo, é ela que
+  recebe os gestos. Desfazer, refazer e
   trocar de parte do corpo ficam suspensos.
 
 **Entrega:**
@@ -96,12 +114,15 @@ giratório:
 
 ## Consequências
 
-- O vídeo fica igual em qualquer aparelho, só demora mais nos lentos. 10 s têm 300 quadros. Com
+- Nos movimentos automáticos, o vídeo fica igual em qualquer aparelho, só demora mais nos lentos.
+- No modo Ao vivo, um aparelho lento pode gravar menos quadros por segundo, e a repetição não
+  emenda, a não ser que a pessoa termine onde começou.
+- 10 s têm 300 quadros. Com
   um desenho simples, pesaram de 200 a 400 KB, porque o fundo é liso. Um desenho colorido e
   cheio de detalhes pesa mais.
 - O vídeo não tem som, marca d'água nem o nome do estúdio. Dá para acrescentar depois, desenhando
   sobre o canvas antes de cada quadro.
-- Só há dois movimentos. Outros (aproximar, percorrer o braço) entram como novas funções em
+- Só há dois movimentos automáticos. Outros (aproximar, percorrer o braço) entram como novas funções em
   `motion.ts`, sem mexer na gravação.
 - A gravação fica na memória até a janela fechar: alguns MB, sem problema.
 - No app Android (Capacitor), "Baixar" não funciona dentro do WebView, como o "Salvar arquivo" do

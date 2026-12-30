@@ -110,12 +110,16 @@ O ícone de câmera abre o painel Vídeo. **Antes de gravar, deixe a tela como q
 comece**: aproxime e gire até a tatuagem aparecer bem. O vídeo parte desse enquadramento, e o
 membro gira em torno de si mesmo na frente da câmera.
 
-| No painel        | Opções                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| **Formato**      | Quadrado (1080 × 1080), Em pé (1080 × 1920, para status e Stories) ou Deitado         |
-| **Movimento**    | Volta inteira (360°) ou Vai e volta (45° para cada lado, para desenhos de um lado só) |
-| **Duração**      | 6, 10 ou 15 segundos                                                                  |
-| **Gravar vídeo** | Gera o vídeo. A tela mostra o progresso; Cancelar ou Esc interrompe                   |
+| No painel        | Opções                                                                        |
+| ---------------- | ----------------------------------------------------------------------------- |
+| **Formato**      | Quadrado (1080 × 1080), Em pé (1080 × 1920, para status e Stories) ou Deitado |
+| **Movimento**    | Volta inteira (360°), Vai e volta (45° para cada lado) ou Ao vivo (você move) |
+| **Duração**      | 6, 10 ou 15 segundos (no Ao vivo, até você parar)                             |
+| **Gravar vídeo** | Gera o vídeo. A tela mostra o progresso; Cancelar ou Esc interrompe           |
+
+No modo **Ao vivo**, você move o membro enquanto grava: arraste para girar, e use a pinça ou a roda
+do mouse para aproximar. **Parar** termina e mostra o vídeo; **Cancelar** ou Esc descarta. Aos 60 s
+a gravação para sozinha.
 
 No formato Em pé, o membro aparece em pé, com o punho (ou o cotovelo, no braço) embaixo. O vídeo
 fica pronto em poucos segundos e abre numa janela, tocando em repetição:
