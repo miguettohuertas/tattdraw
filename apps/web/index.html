@@ -176,13 +176,15 @@
           role="group"
           aria-labelledby="video-motion-label"
         ></div>
-        <span class="panel-label" id="video-duration-label">Duração</span>
-        <div
-          id="video-durations"
-          class="segmented"
-          role="group"
-          aria-labelledby="video-duration-label"
-        ></div>
+        <div id="video-duration-field">
+          <span class="panel-label" id="video-duration-label">Duração</span>
+          <div
+            id="video-durations"
+            class="segmented"
+            role="group"
+            aria-labelledby="video-duration-label"
+          ></div>
+        </div>
         <p id="video-hint" class="panel-note" aria-live="polite"></p>
         <p class="panel-note">
           O vídeo começa do jeito que a tela está: aproxime e gire até a tatuagem aparecer bem.
@@ -266,10 +268,13 @@
       </button>
     </div>
 
-    <!-- Enquanto o vídeo é gerado: progresso e Cancelar (src/video-panel.ts). -->
-    <div id="video-progress" class="sheet" role="dialog" aria-label="Gerando o vídeo" hidden>
+    <!-- Enquanto o vídeo é gerado: progresso e Cancelar (src/video-panel.ts). No modo ao vivo,
+         esta camada também recebe os gestos, e aparece o botão Parar. -->
+    <div id="video-progress" class="sheet" role="dialog" aria-label="Gravação do vídeo" hidden>
+      <p id="video-live-hint" hidden>Arraste para girar. Pinça ou roda do mouse para aproximar.</p>
       <span id="video-progress-label" aria-live="polite">Gerando o vídeo…</span>
       <progress id="video-progress-bar" max="1" value="0"></progress>
+      <button id="video-stop" class="primary" type="button" hidden>Parar</button>
       <button id="video-cancel" type="button" title="Cancelar (Esc)">Cancelar</button>
     </div>
 

@@ -327,6 +327,12 @@ body {
   flex: 1;
 }
 
+#video-duration-field:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
 /* Nome de uma escolha num painel (Formato, Movimento, Duração). */
 .panel-label {
   margin: 4px 4px 0;
@@ -506,6 +512,31 @@ body.recording #hud {
 
 #video-progress[hidden] {
   display: none;
+}
+
+/* Ao vivo, a camada recebe os gestos: o navegador não deve rolar nem dar zoom na página. */
+#video-progress.live {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+#video-progress.live:active {
+  cursor: grabbing;
+}
+
+#video-live-hint {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+
+/* O membro pode passar por trás do texto ao aproximar: a sombra mantém a leitura. */
+#video-live-hint,
+#video-progress-label {
+  text-shadow:
+    0 0 3px #000,
+    0 0 8px #000;
 }
 
 #video-progress-label {

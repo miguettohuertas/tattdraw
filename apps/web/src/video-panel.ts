@@ -4,8 +4,10 @@ import {
   DEFAULT_DURATION,
   frameCount,
   frameProgress,
+  LIVE_MAX_SECONDS,
   motionAngle,
   recordVideo,
+  startLiveRecording,
   VIDEO_DURATIONS,
   VIDEO_FORMAT_ORDER,
   VIDEO_FORMATS,
@@ -14,17 +16,30 @@ import {
   VIDEO_MOTIONS,
 } from '@tattdraw/recorder';
 import type { RecordedVideo, VideoEncoding, VideoFormat, VideoMotion } from '@tattdraw/recorder';
-import type { Viewer } from '@tattdraw/viewer';
+import type { VideoCapture, Viewer } from '@tattdraw/viewer';
 import { getElement } from './dom';
 import { setupDropdown } from './dropdown';
+import { LiveControl } from './live-control';
+import { attachLiveInput } from './live-input';
 import { downloadFile } from './project-files';
 import { showToast } from './toast';
+
+/** Um dos movimentos automáticos, ou `live`: a pessoa move o membro enquanto grava. */
+type MotionChoice = VideoMotion | 'live';
+
+const MOTIONS: Record<MotionChoice, { name: string; hint: string }> = {
+  ...VIDEO_MOTIONS,
+  live: {
+    name: 'Ao vivo',
+    hint: `Você gira e aproxima enquanto grava, por até ${LIVE_MAX_SECONDS} s.`,
+  },
+};
 
 /**
  * Painel "Vídeo": escolher formato, movimento e duração, gravar e entregar o vídeo.
  *
  * Fluxo: Gravar vídeo → a barra de cima some, a tela mostra o vídeo sendo gerado, com progresso
- * e Cancelar → ao terminar, uma janela mostra o vídeo tocando, com Compartilhar (quando o
+ * e Cancelar. No modo ao vivo, a pessoa move o membro com o dedo ou o mouse e toca em Parar → ao terminar, uma janela mostra o vídeo tocando, com Compartilhar (quando o
  * aparelho deixa mandar arquivos para outros apps, como no Android) e Baixar.
  */
 export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): () => void {
@@ -35,6 +50,9 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   const progress = getElement<HTMLElement>('#video-progress');
   const progressLabel = getElement<HTMLElement>('#video-progress-label');
   const progressBar = getElement<HTMLProgressElement>('#video-progress-bar');
+  const liveHint = getElement<HTMLElement>('#video-live-hint');
+  const stopButton = getElement<HTMLButtonElement>('#video-stop');
+  const durationField = getElement<HTMLElement>('#video-duration-field');
   const cancelButton = getElement<HTMLButtonElement>('#video-cancel');
   const result = getElement<HTMLDialogElement>('#video-result');
   const player = getElement<HTMLVideoElement>('#video-player');
@@ -45,11 +63,12 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   const detachDropdown = setupDropdown('#video-toggle', '#video-panel');
 
   let format: VideoFormat = 'vertical';
-  let motion: VideoMotion = 'turn';
+  let motion: MotionChoice = 'turn';
   let duration = DEFAULT_DURATION;
 
   const showHint = (): void => {
-    hint.textContent = `${VIDEO_FORMATS[format].hint} ${VIDEO_MOTIONS[motion].hint}`;
+    hint.textContent = `${VIDEO_FORMATS[format].hint} ${MOTIONS[motion].hint}`;
+    durationField.hidden = motion === 'live'; // ao vivo, quem decide é o botão Parar
   };
 
   const formatButtons = segmented(
@@ -62,7 +81,7 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   );
   const motionButtons = segmented(
     '#video-motions',
-    VIDEO_MOTION_ORDER.map((id) => ({ value: id, label: VIDEO_MOTIONS[id].name })),
+    [...VIDEO_MOTION_ORDER, 'live' as const].map((id) => ({ value: id, label: MOTIONS[id].name })),
     (value) => {
       motion = value;
       showHint();
@@ -82,41 +101,37 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
 
   // --- Gravar ---
   let recording: AbortController | null = null;
+  /** Termina a gravação ao vivo e fica com o vídeo. */
+  let stopLive: (() => void) | null = null;
 
   const record = async (): Promise<void> => {
     if (recording) return;
     if (!panel.hidden) toggle.click(); // fecha o painel
-    const { width, height } = VIDEO_FORMATS[format];
-    const encoding = await chooseVideoEncoding(width, height, VIDEO_FPS);
-    if (!encoding) {
-      showToast('Este navegador não grava vídeo. Use o Chrome ou o Safari atualizados.');
-      return;
-    }
-    const capture = viewer.beginVideoCapture(encoding.width, encoding.height);
-    if (!capture) return;
-
     const controller = new AbortController();
     recording = controller;
-    const frames = frameCount(duration);
-    const chosenMotion = motion;
-    const chosenDuration = duration;
+    // Preparar a gravação pode levar alguns segundos na primeira vez. A camada por cima aparece
+    // já, para um toque nesse meio-tempo não pintar o modelo.
     document.body.classList.add('recording');
+    progressBar.value = 0;
+    progressLabel.textContent = 'Preparando a gravação…';
     progress.hidden = false;
-    showProgress(0, frames);
+    let capture: VideoCapture | null = null;
     try {
-      const video = await recordVideo({
-        canvas: capture.canvas,
-        encoding,
-        fps: VIDEO_FPS,
-        frames,
-        drawFrame: (i) => capture.renderFrame(motionAngle(chosenMotion, frameProgress(i, frames))),
-        onProgress: showProgress,
-        signal: controller.signal,
-      });
+      const { width, height } = VIDEO_FORMATS[format];
+      const encoding = await chooseVideoEncoding(width, height, VIDEO_FPS);
+      controller.signal.throwIfAborted();
+      if (!encoding) {
+        showToast('Este navegador não grava vídeo. Use o Chrome ou o Safari atualizados.');
+        return;
+      }
+      capture = viewer.beginVideoCapture(encoding.width, encoding.height);
+      if (!capture) return;
+      const video = await (motion === 'live'
+        ? recordLive(capture, encoding, controller.signal)
+        : recordMotion(motion, capture, encoding, controller.signal));
       capture.end();
-      showResult(video, encoding, chosenDuration);
+      showResult(video, encoding);
     } catch (error) {
-      capture.end();
       if (controller.signal.aborted) {
         showToast('Gravação cancelada.');
       } else {
@@ -124,6 +139,7 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
         showToast('Não deu para gravar o vídeo. Tente um formato menor ou mais curto.');
       }
     } finally {
+      capture?.end();
       recording = null;
       document.body.classList.remove('recording');
       progress.hidden = true;
@@ -132,11 +148,77 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   const onRecordClick = (): void => void record();
   recordButton.addEventListener('click', onRecordClick);
 
-  function showProgress(done: number, total: number): void {
-    progressBar.value = done / total;
-    progressLabel.textContent = `Gerando o vídeo… ${Math.floor((100 * done) / total)}%`;
+  /** Movimento automático: gera o vídeo quadro a quadro, com a porcentagem na tela. */
+  function recordMotion(
+    chosen: VideoMotion,
+    capture: VideoCapture,
+    encoding: VideoEncoding,
+    signal: AbortSignal,
+  ): Promise<RecordedVideo> {
+    const frames = frameCount(duration);
+    const showProgress = (done: number): void => {
+      progressBar.value = done / frames;
+      progressLabel.textContent = `Gerando o vídeo… ${Math.floor((100 * done) / frames)}%`;
+    };
+    showProgress(0);
+    return recordVideo({
+      canvas: capture.canvas,
+      encoding,
+      fps: VIDEO_FPS,
+      frames,
+      drawFrame: (i) => capture.renderFrame(motionAngle(chosen, frameProgress(i, frames))),
+      onProgress: showProgress,
+      signal,
+    });
   }
 
+  /** Ao vivo: grava os gestos feitos sobre a tela até Parar ou o tempo máximo. */
+  async function recordLive(
+    capture: VideoCapture,
+    encoding: VideoEncoding,
+    signal: AbortSignal,
+  ): Promise<RecordedVideo> {
+    const control = new LiveControl(capture.axisOnScreen, capture.zoomRange);
+    const detachInput = attachLiveInput(progress, control);
+    const showTime = (seconds: number): void => {
+      progressBar.value = seconds / LIVE_MAX_SECONDS;
+      const text = `Gravando ${formatTime(seconds)} de ${formatTime(LIVE_MAX_SECONDS)}`;
+      if (progressLabel.textContent !== text) progressLabel.textContent = text;
+    };
+    showTime(0);
+    // O tempo muda a cada segundo: um leitor de tela não deve narrar cada um.
+    progressLabel.setAttribute('aria-live', 'off');
+    progress.classList.add('live');
+    liveHint.hidden = false;
+    stopButton.hidden = false;
+    stopButton.focus();
+    try {
+      const live = startLiveRecording({
+        canvas: capture.canvas,
+        encoding,
+        fps: VIDEO_FPS,
+        maxSeconds: LIVE_MAX_SECONDS,
+        drawFrame: (dt) => {
+          const { angle, zoom } = control.step(dt);
+          capture.renderFrame(angle, zoom);
+        },
+        onProgress: showTime,
+        signal,
+      });
+      stopLive = live.stop;
+      return await live.video;
+    } finally {
+      stopLive = null;
+      detachInput();
+      progressLabel.setAttribute('aria-live', 'polite');
+      progress.classList.remove('live');
+      liveHint.hidden = true;
+      stopButton.hidden = true;
+    }
+  }
+
+  const onStop = (): void => stopLive?.();
+  stopButton.addEventListener('click', onStop);
   const onCancel = (): void => recording?.abort();
   cancelButton.addEventListener('click', onCancel);
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -148,13 +230,14 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   let file: File | null = null;
   let url: string | null = null;
 
-  function showResult(video: RecordedVideo, encoding: VideoEncoding, seconds: number): void {
+  function showResult(video: RecordedVideo, encoding: VideoEncoding): void {
     const fileName = projectFileName(getProjectName(), new Date(), video.extension);
     file = new File([video.blob], fileName, { type: video.mimeType });
     url = URL.createObjectURL(video.blob);
     player.src = url;
 
     const kind = encoding.container === 'mp4' ? 'MP4' : 'WebM';
+    const seconds = video.seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     const lines = [
       `${kind} · ${encoding.width} × ${encoding.height} · ${seconds} s · ${formatSize(video.blob.size)}`,
     ];
@@ -211,6 +294,7 @@ export function setupVideoPanel(viewer: Viewer, getProjectName: () => string): (
   return () => {
     recording?.abort();
     recordButton.removeEventListener('click', onRecordClick);
+    stopButton.removeEventListener('click', onStop);
     cancelButton.removeEventListener('click', onCancel);
     window.removeEventListener('keydown', onKeyDown);
     shareButton.removeEventListener('click', onShareClick);
@@ -248,6 +332,12 @@ function segmented<T>(
       item.button.setAttribute('aria-pressed', String(item.value === value));
   };
   return { select };
+}
+
+/** Tempo de gravação: "0:07", "1:00". */
+function formatTime(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /** Tamanho de arquivo em português: "850 KB", "3,2 MB". */
