@@ -38,6 +38,9 @@ export const VIDEO_FORMAT_ORDER: readonly VideoFormat[] = ['square', 'vertical',
 export const VIDEO_DURATIONS: readonly number[] = [6, 10, 15];
 export const DEFAULT_DURATION = 10;
 
+/** Duração máxima de uma gravação ao vivo, em segundos: o limite de um Story ou status. */
+export const LIVE_MAX_SECONDS = 60;
+
 /** Quadros por segundo. 30 é o que as redes sociais esperam e deixa o giro suave. */
 export const VIDEO_FPS = 30;
 

@@ -5,6 +5,7 @@ export {
   DEFAULT_DURATION,
   frameCount,
   frameProgress,
+  LIVE_MAX_SECONDS,
   scaledSize,
   VIDEO_DURATIONS,
   VIDEO_FORMAT_ORDER,
@@ -12,9 +13,11 @@ export {
   VIDEO_FPS,
 } from './formats';
 export type { VideoFormat, VideoFormatInfo } from './formats';
-export { chooseVideoEncoding, pickEncoding, recordVideo } from './encode';
+export { chooseVideoEncoding, pickEncoding, recordVideo, startLiveRecording } from './encode';
 export type {
   CanEncode,
+  LiveRecording,
+  LiveRecordOptions,
   RecordedVideo,
   RecordOptions,
   VideoCodecChoice,
