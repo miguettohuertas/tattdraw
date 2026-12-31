@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark; /* barras de rolagem e campos do navegador também escuros */
   --bg: #1d1d22;
   --panel: #2a2a31;
   --panel-active: #3a3a43;
@@ -267,6 +268,12 @@ body {
 
 #body-panel {
   width: 300px;
+}
+
+/* Quatro partes não cabem numa linha: duas linhas de duas. */
+#body-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }
 
 #body-fields {
@@ -633,4 +640,353 @@ body.recording #hud {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   pointer-events: none;
+}
+
+/* ---------- Telas ---------- */
+
+/* Só uma tela aparece por vez: o <body> diz qual (src/screens.ts). */
+body:not([data-screen='home']) #home,
+body:not([data-screen='chooser']) #chooser,
+body:not([data-screen='editor']) .topbar,
+body:not([data-screen='editor']) #views,
+body:not([data-screen='editor']) #hud,
+.topbar button[hidden] {
+  display: none;
+}
+
+/* Botões das telas de início e de escolha: a mesma cara dos botões da barra. */
+#home button,
+#chooser button,
+#views button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+}
+
+#home button:disabled,
+#chooser button:disabled {
+  opacity: 0.5;
+}
+
+#home button.primary,
+#chooser button.primary:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+#home button:focus-visible,
+#chooser button:focus-visible,
+#views button:focus-visible,
+.topbar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ---------- Início ---------- */
+
+#home {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.home-content {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 28px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: max(32px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
+}
+
+.home-content > section {
+  width: 100%;
+}
+
+.home-content h1 {
+  margin: 8px 0 12px;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.home-content h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.brand {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lead {
+  max-width: 56ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.bodies {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#home .bodies button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.bodies img {
+  width: 100%;
+  height: clamp(200px, 38vh, 340px);
+  object-fit: contain;
+}
+
+@media (hover: hover) {
+  #home button:not(.primary, :disabled):hover,
+  #chooser button:not(.primary, :disabled):hover,
+  #views button:hover {
+    border-color: var(--accent);
+  }
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  color: var(--accent);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.steps span {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* ---------- Escolher a parte ---------- */
+
+/* O corpo fica ao lado do painel; em telas em pé, acima dele. */
+#chooser {
+  position: fixed;
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) 16px;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+
+body[data-screen='chooser'] #viewport {
+  width: calc(100vw - 340px);
+}
+
+@media (orientation: portrait) {
+  #chooser {
+    inset: auto 0 0;
+    width: auto;
+    height: 52dvh;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  body[data-screen='chooser'] #viewport {
+    width: 100vw;
+    height: 48dvh;
+  }
+}
+
+#chooser header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#chooser h1 {
+  margin: 0;
+  font-size: 19px;
+}
+
+#chooser button.icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+#chooser button.icon svg,
+.topbar .with-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.choice {
+  display: flex;
+  gap: 8px;
+}
+
+.choice button {
+  flex: 1;
+}
+
+#chooser button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--panel-active);
+  color: var(--accent);
+}
+
+#part-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.part-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.part-row > span {
+  flex: 1;
+  font-size: 15px;
+}
+
+.part-row button {
+  flex-shrink: 0;
+}
+
+.part-row:first-child button {
+  flex: 1 1 auto;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+/* Parte que já tem desenho: um ponto depois do nome. */
+.part-row .drawn::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+#chooser footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- Navegação e vistas, no editor ---------- */
+
+.topbar button.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar button.with-icon[hidden] {
+  display: none;
+}
+
+.with-icon [data-icon] {
+  display: flex;
+}
+
+#views {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+}
+
+#views[hidden],
+body.placing #views,
+body.recording #views {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  /* Falta lugar para o nome da parte: fica o ícone, com o nome no título. */
+  #part-name {
+    display: none;
+  }
+
+  #views button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+
+/* Celular em pé: navegação e histórico dividem a primeira linha; o pincel fica embaixo. */
+@media (max-width: 480px) {
+  .topbar > .group:nth-child(2) {
+    order: 1;
+  }
+
+  .topbar button.with-icon {
+    padding: 0 8px;
+  }
 }

@@ -15,6 +15,7 @@ const layer = (id: string, revision: number, blank = false): LayerState => ({
 
 function state(): ProjectState {
   return {
+    bodySex: 'female',
     currentPart: 'forearm',
     textureSize: 2048,
     parts: [

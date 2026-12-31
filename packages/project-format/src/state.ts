@@ -1,4 +1,4 @@
-import type { BodyPartId, LimbMeasurements } from '@tattdraw/body';
+import type { BodySex, LimbMeasurements, PartId } from '@tattdraw/body';
 import { layerImagePath, PROJECT_FORMAT, PROJECT_VERSION } from './manifest';
 import type { ProjectManifest } from './manifest';
 
@@ -9,14 +9,15 @@ import type { ProjectManifest } from './manifest';
  * gravada, sabemos quais camadas precisam virar PNG de novo.
  */
 export interface ProjectState {
-  currentPart: BodyPartId;
+  bodySex: BodySex;
+  currentPart: PartId;
   textureSize: number;
   parts: PartState[];
 }
 
 export interface PartState {
-  id: BodyPartId;
-  measurements: LimbMeasurements;
+  id: PartId;
+  measurements: LimbMeasurements | null;
   activeLayerId: string;
   layers: LayerState[];
 }
@@ -50,10 +51,11 @@ export function manifestFromState(
     createdAt: meta.createdAt,
     updatedAt: now.toISOString(),
     textureSize: state.textureSize,
+    bodySex: state.bodySex,
     currentPart: state.currentPart,
     parts: state.parts.map((part) => ({
       id: part.id,
-      measurements: { ...part.measurements },
+      measurements: part.measurements && { ...part.measurements },
       activeLayerId: part.activeLayerId,
       layers: part.layers.map((layer) => ({
         id: layer.id,
@@ -69,7 +71,7 @@ export function manifestFromState(
 /** Uma camada que precisa ser gravada como PNG. */
 export interface ImageToWrite {
   path: string;
-  partId: BodyPartId;
+  partId: PartId;
   layerId: string;
   revision: number;
 }

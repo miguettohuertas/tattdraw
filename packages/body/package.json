@@ -5,6 +5,7 @@
   "description": "Modelos do corpo gerados por medidas (por enquanto, o antebraço). Só matemática: não depende de three.js nem de tela.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./body.bin": "./data/body.bin"
   }
 }

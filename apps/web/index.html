@@ -7,11 +7,27 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>TattDraw</title>
   </head>
-  <body>
+  <!-- data-screen diz qual tela aparece: home, chooser ou editor (src/screens.ts). -->
+  <body data-screen="home">
     <canvas id="viewport" aria-label="Modelo 3D: desenhe com a caneta ou o mouse"></canvas>
 
     <!-- Os ícones (data-icon) são desenhados por src/icons.ts. -->
     <div class="topbar">
+      <div class="group" role="toolbar" aria-label="Navegação">
+        <button
+          id="go-home"
+          class="icon"
+          data-icon="back"
+          type="button"
+          aria-label="Início"
+          title="Início"
+        ></button>
+        <button id="go-chooser" class="with-icon" type="button" title="Escolher outra parte">
+          <span data-icon="body"></span>
+          <span id="part-name">Corpo inteiro</span>
+        </button>
+      </div>
+
       <div class="group" role="toolbar" aria-label="Pincel">
         <button
           id="tool-pen"
@@ -85,6 +101,7 @@
           aria-controls="body-panel"
           aria-label="Corpo: parte e medidas"
           title="Corpo: parte e medidas"
+          hidden
         ></button>
         <button
           id="layers-toggle"
@@ -241,6 +258,91 @@
         </div>
       </section>
     </div>
+
+    <!-- Olhar a peça inteira de cada lado (src/screens.ts). -->
+    <div id="views" role="toolbar" aria-label="Ver de">
+      <button type="button" data-view="0">Frente</button>
+      <button type="button" data-view="-90">Direita</button>
+      <button type="button" data-view="180">Costas</button>
+      <button type="button" data-view="90">Esquerda</button>
+    </div>
+
+    <!-- Escolher a parte do corpo, com o corpo 3D ao lado (src/part-chooser.ts). -->
+    <section id="chooser" aria-labelledby="chooser-title">
+      <header>
+        <button
+          id="chooser-back"
+          class="icon"
+          data-icon="back"
+          type="button"
+          aria-label="Início"
+          title="Início"
+        ></button>
+        <h1 id="chooser-title">Onde vai ser a tatuagem?</h1>
+      </header>
+      <p class="hint">Toque no corpo ou escolha na lista. Arraste para girar.</p>
+      <div id="chooser-sex" class="choice" role="group" aria-label="Tipo de corpo">
+        <button type="button" data-sex="male">Masculino</button>
+        <button type="button" data-sex="female">Feminino</button>
+      </div>
+      <!-- A lista de partes é criada por src/part-chooser.ts. -->
+      <div id="part-list"></div>
+      <footer>
+        <button id="work-part" class="primary" type="button" disabled>Escolha uma parte</button>
+        <button id="work-body" type="button">Trabalhar no corpo inteiro</button>
+      </footer>
+    </section>
+
+    <!-- Tela de início: para que serve, como usar e por onde começar (src/screens.ts). -->
+    <main id="home">
+      <div class="home-content">
+        <header>
+          <p class="brand">TattDraw</p>
+          <h1>Veja a tatuagem no corpo antes da agulha</h1>
+          <p class="lead">
+            Desenhe ou cole a arte num corpo em 3D, gire para ver de todos os lados e mande um vídeo
+            para o cliente.
+          </p>
+        </header>
+
+        <button id="home-continue" class="primary" type="button" hidden>Continuar</button>
+
+        <section aria-labelledby="home-start">
+          <h2 id="home-start">Comece por um corpo</h2>
+          <div class="bodies">
+            <button type="button" data-sex="male" disabled>
+              <img src="./body-male.webp" alt="" width="300" height="400" />
+              <span>Masculino</span>
+            </button>
+            <button type="button" data-sex="female" disabled>
+              <img src="./body-female.webp" alt="" width="300" height="400" />
+              <span>Feminino</span>
+            </button>
+          </div>
+          <p id="home-status" class="hint" role="status">Carregando os corpos…</p>
+        </section>
+
+        <section aria-labelledby="home-how">
+          <h2 id="home-how">Como funciona</h2>
+          <ol class="steps">
+            <li>
+              <strong>Escolha onde</strong>
+              <span>Trabalhe no corpo inteiro ou separe uma parte, como o braço ou as costas.</span>
+            </li>
+            <li>
+              <strong>Desenhe ou cole</strong>
+              <span>Pinte com a caneta ou o mouse, ou importe a imagem de um desenho pronto.</span>
+            </li>
+            <li>
+              <strong>Mostre ao cliente</strong>
+              <span>Grave um vídeo com a peça girando e mande pelo WhatsApp.</span>
+            </li>
+          </ol>
+        </section>
+
+        <button id="home-open" type="button" disabled>Abrir um arquivo .tattdraw</button>
+      </div>
+    </main>
 
     <!-- Barra do carimbo: aparece só enquanto uma imagem é posicionada (src/decal-controls.ts). -->
     <div id="decal-bar" class="bottombar" role="toolbar" aria-label="Posicionar imagem">

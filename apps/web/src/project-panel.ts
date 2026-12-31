@@ -1,6 +1,7 @@
 import { ProjectFormatError } from '@tattdraw/project-format';
 import type { ProjectMeta } from '@tattdraw/project-format';
-import type { Viewer } from '@tattdraw/viewer';
+import { isPieceId } from '@tattdraw/viewer';
+import type { BodySex, Viewer } from '@tattdraw/viewer';
 import { AutoSaver } from './autosave';
 import type { SaveStatus } from './autosave';
 import { getElement } from './dom';
@@ -21,7 +22,21 @@ export interface ProjectControls {
   saveNow(): Promise<boolean>;
   /** Nome do projeto (pode ser vazio), para dar nome a arquivos como o vídeo. */
   getName(): string;
+  /** Termina quando o projeto guardado no aparelho já foi aberto (ou não havia nenhum). */
+  readonly ready: Promise<void>;
+  /** Verdadeiro se o projeto aberto tem algo que faria falta: desenho, nome ou medidas. */
+  worthKeeping(): boolean;
+  /** Começa um projeto vazio. Pede confirmação se houver o que perder; `false` se desistiram. */
+  startNew(sex: BodySex): boolean;
+  /** Abre a janela para escolher um arquivo `.tattdraw`. */
+  chooseFile(): void;
   detach(): void;
+}
+
+export interface ProjectPanelEvents {
+  onOpened: () => void;
+  onFileOpened: () => void;
+  onNewClick: () => void;
 }
 
 const STORAGE_FAILED =
@@ -36,9 +51,13 @@ const STORAGE_FAILED =
  * 3. Quando o app vai para o fundo (trocar de app, apagar a tela, fechar a aba), salva na hora.
  *
  * `onOpened` é chamado depois que outro projeto é aberto, para os painéis que não acompanham o
- * viewer sozinhos (o painel Corpo) se redesenharem.
+ * viewer sozinhos (o painel Corpo) se redesenharem. `onFileOpened`, depois de abrir um arquivo;
+ * `onNewClick`, ao tocar em "Novo" (a escolha do corpo fica na tela de início).
  */
-export function setupProjectPanel(viewer: Viewer, onOpened: () => void): ProjectControls {
+export function setupProjectPanel(
+  viewer: Viewer,
+  { onOpened, onFileOpened, onNewClick }: ProjectPanelEvents,
+): ProjectControls {
   const nameInput = getElement<HTMLInputElement>('#project-name');
   const statusText = getElement<HTMLElement>('#project-status');
   const toggle = getElement<HTMLButtonElement>('#project-toggle');
@@ -82,6 +101,9 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
   const hasDrawing = (): boolean =>
     viewer.getProjectState().parts.some((part) => part.layers.some((layer) => !layer.blank));
 
+  const worthKeeping = (): boolean =>
+    hasDrawing() || meta.name !== '' || !isPieceId(viewer.getBodyPart());
+
   /** Depois de abrir ou começar outro projeto: mostra o nome e grava o novo no aparelho. */
   const adopt = (next: ProjectMeta): void => {
     meta = next;
@@ -92,7 +114,7 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
   };
 
   // --- Abrir o app: lê o projeto guardado, depois começa a salvar sozinho ---
-  void (async () => {
+  const ready = (async () => {
     try {
       const store = await openProjectStore();
       saver = new AutoSaver({
@@ -138,21 +160,21 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
   nameInput.addEventListener('input', onNameInput);
 
   // --- Novo ---
-  const onNew = (): void => {
+  const startNew = (sex: BodySex): boolean => {
     if (
-      hasDrawing() &&
+      worthKeeping() &&
       !window.confirm(
         'Começar um projeto novo?\n\nO desenho atual será apagado deste aparelho. ' +
           'Use "Salvar arquivo" antes se quiser guardá-lo.',
       )
     ) {
-      return;
+      return false;
     }
-    viewer.resetProject();
+    viewer.resetProject(sex);
     adopt({ name: '', createdAt: new Date().toISOString() });
-    showToast('Projeto novo.');
+    return true;
   };
-  newButton.addEventListener('click', onNew);
+  newButton.addEventListener('click', onNewClick);
 
   // --- Abrir arquivo ---
   const onOpenClick = (): void => fileInput.click();
@@ -161,7 +183,7 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
     fileInput.value = ''; // permite escolher o mesmo arquivo de novo
     if (!file) return;
     if (
-      hasDrawing() &&
+      worthKeeping() &&
       !window.confirm(
         `Abrir "${file.name}"?\n\nO desenho atual será substituído neste aparelho. ` +
           'Use "Salvar arquivo" antes se quiser guardá-lo.',
@@ -173,6 +195,7 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
     try {
       const manifest = await openProjectFile(viewer, file);
       adopt({ name: manifest.name, createdAt: manifest.createdAt });
+      onFileOpened();
       showToast(manifest.name ? `Projeto "${manifest.name}" aberto.` : 'Projeto aberto.');
     } catch (error) {
       console.error('Falha ao abrir o arquivo:', error);
@@ -215,6 +238,10 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
   return {
     changed: () => saver?.schedule(),
     getName: () => meta.name,
+    ready,
+    worthKeeping,
+    startNew,
+    chooseFile: onOpenClick,
     async saveNow() {
       if (!saver) return false;
       saver.schedule();
@@ -223,7 +250,7 @@ export function setupProjectPanel(viewer: Viewer, onOpened: () => void): Project
     },
     detach() {
       nameInput.removeEventListener('input', onNameInput);
-      newButton.removeEventListener('click', onNew);
+      newButton.removeEventListener('click', onNewClick);
       openButton.removeEventListener('click', onOpenClick);
       fileInput.removeEventListener('change', onFileChange);
       exportButton.removeEventListener('click', onExportClick);

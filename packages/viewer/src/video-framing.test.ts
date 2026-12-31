@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { videoFraming } from './video-framing';
+import { uprightFraming, videoFraming } from './video-framing';
 
 const halfTan = (deg: number): number => Math.tan((deg * Math.PI) / 360);
 
@@ -31,5 +31,24 @@ describe('videoFraming', () => {
   it('vídeo deitado 16:9: a largura do vídeo é a da tela', () => {
     const framing = videoFraming(fov, aspect, 1920, 1080);
     expect(halfTan(framing.fovDeg) * (1920 / 1080)).toBeCloseTo(screenHalfWidth);
+  });
+});
+
+describe('uprightFraming', () => {
+  it('mostra a mesma altura da tela, sem girar a câmera', () => {
+    expect(uprightFraming(40, 1.6, 0.1, 1080, 1920)).toEqual({
+      fovDeg: expect.closeTo(40),
+      roll: 0,
+    });
+  });
+
+  it('num vídeo estreito, abre para a peça caber na largura', () => {
+    const { fovDeg } = uprightFraming(40, 1.6, 0.3, 1080, 1920);
+    expect(halfTan(fovDeg) * (1080 / 1920)).toBeCloseTo(0.3);
+  });
+
+  it('com a câmera perto, não mostra mais que a tela', () => {
+    const { fovDeg } = uprightFraming(40, 1, 5, 1080, 1920);
+    expect(halfTan(fovDeg) * (1080 / 1920)).toBeCloseTo(halfTan(40));
   });
 });

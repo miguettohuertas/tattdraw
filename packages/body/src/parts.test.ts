@@ -38,9 +38,9 @@ describe.each(BODY_PART_ORDER)('%s', (id: BodyPartId) => {
   });
 
   it('o perfil respeita exatamente as três circunferências', () => {
-    expect(limbCircumferenceAt(d, part.shape.peakT, 0)).toBe(d.distalCm);
-    expect(limbCircumferenceAt(d, part.shape.peakT, part.shape.peakT)).toBe(d.peakCm);
-    expect(limbCircumferenceAt(d, part.shape.peakT, 1)).toBe(d.proximalCm);
+    expect(limbCircumferenceAt(d, part.shape, 0)).toBe(d.distalCm);
+    expect(limbCircumferenceAt(d, part.shape, part.shape.peakT)).toBe(d.peakCm);
+    expect(limbCircumferenceAt(d, part.shape, 1)).toBe(d.proximalCm);
   });
 
   it('a circunferência da malha bate com as medidas', () => {
@@ -168,4 +168,48 @@ describe('braço', () => {
     expect(y / size).toBeLessThan(-0.5);
     expect(z / size).toBeLessThan(-0.5);
   });
+});
+
+describe('panturrilha', () => {
+  const mesh = buildBodyPart('calf', BODY_PARTS.calf.defaults, RES);
+
+  it('os gêmeos (atrás, y negativo) são mais salientes que a canela', () => {
+    const row = rowAt(0.7);
+    expect(reach(mesh, row, -1, 0)).toBeGreaterThan(reach(mesh, row, 1, 0));
+  });
+
+  it('o tornozelo é mais fundo (frente e trás) que largo', () => {
+    expect(reach(mesh, firstRow, -1, 0)).toBeGreaterThan(reach(mesh, firstRow, 0, 1) * 1.1);
+  });
+});
+
+describe('coxa', () => {
+  const mesh = buildBodyPart('thigh', BODY_PARTS.thigh.defaults, RES);
+
+  it('o quadríceps (frente, y positivo) é mais saliente que os posteriores', () => {
+    const row = rowAt(0.55);
+    expect(reach(mesh, row, 1, 0)).toBeGreaterThan(reach(mesh, row, -1, 0));
+  });
+
+  it('engrossa sem parar do joelho à virilha, sem degrau no meio', () => {
+    const { shape, defaults } = BODY_PARTS.thigh;
+    const at = (t: number) => limbCircumferenceAt(defaults, shape, t);
+    for (let t = 0.01; t <= 1; t += 0.01) expect(at(t)).toBeGreaterThan(at(t - 0.01));
+    // Em torno do meio, continua crescendo quase no mesmo ritmo dos dois lados.
+    const growth = (t: number) => (at(t + 0.01) - at(t - 0.01)) / 0.02;
+    expect(growth(shape.peakT)).toBeGreaterThan(10);
+    expect(growth(shape.peakT - 0.02)).toBeCloseTo(growth(shape.peakT + 0.02), -1);
+  });
+
+  it('a gota do vasto medial aparece por dentro, perto do joelho', () => {
+    const ratio = (row: number) => reach(mesh, row, 0.6, -0.8) / reach(mesh, row, 0.6, 0.8);
+    expect(ratio(rowAt(0.15))).toBeGreaterThan(ratio(rowAt(0.6)) + 0.03);
+  });
+});
+
+it.each(['calf', 'thigh'] as const)('%s: a costura fica no lado de dentro da perna', (id) => {
+  const mesh = buildBodyPart(id, BODY_PARTS[id].defaults, RES);
+  const [, y = 0, z = 0] = vertex(mesh.positions, rowAt(0.5) * columns);
+  expect(z).toBeLessThan(0);
+  expect(Math.abs(y)).toBeLessThan(Math.abs(z) * 0.1);
 });

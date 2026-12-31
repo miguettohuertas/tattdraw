@@ -17,6 +17,26 @@ export interface VideoFraming {
   roll: number;
 }
 
+/**
+ * Enquadramento para uma peça que já aparece em pé na tela (as do corpo inteiro). A câmera não
+ * gira. O vídeo mostra a mesma altura que a tela e, se for estreito, abre o bastante para a peça
+ * caber na largura.
+ *
+ * `contentHalfWidth` é a meia largura da peça, como tangente do ângulo em que a câmera a vê.
+ */
+export function uprightFraming(
+  screenFovDeg: number,
+  screenAspect: number,
+  contentHalfWidth: number,
+  width: number,
+  height: number,
+): VideoFraming {
+  const halfHeight = Math.tan((screenFovDeg * Math.PI) / 360);
+  const halfWidth = Math.min(contentHalfWidth, halfHeight * screenAspect);
+  const needed = Math.max(halfHeight, halfWidth / (width / height));
+  return { fovDeg: (360 / Math.PI) * Math.atan(needed), roll: 0 };
+}
+
 export function videoFraming(
   screenFovDeg: number,
   screenAspect: number,

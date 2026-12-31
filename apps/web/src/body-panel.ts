@@ -1,4 +1,4 @@
-import { BODY_PART_ORDER, BODY_PARTS } from '@tattdraw/viewer';
+import { BODY_PART_ORDER, BODY_PARTS, isPieceId } from '@tattdraw/viewer';
 import type { BodyPartId, LimbMeasurements, Viewer } from '@tattdraw/viewer';
 import { getElement } from './dom';
 import { setupDropdown } from './dropdown';
@@ -13,7 +13,9 @@ function formatCm(value: number): string {
 }
 
 /**
- * Painel "Corpo": escolher a parte do corpo e ajustar as medidas do cliente.
+ * Painel "Corpo" dos projetos antigos, feitos com os membros simples: escolher a parte e ajustar
+ * as medidas do cliente. Nos projetos com o corpo realista, o botão dele não aparece (a parte é
+ * escolhida em part-chooser.ts).
  *
  * Os controles de medida são os mesmos para todas as partes (comprimento e três
  * circunferências); só mudam os nomes, os limites e as explicações, que vêm de `BODY_PARTS`.
@@ -23,6 +25,7 @@ export function setupBodyPanel(viewer: Viewer): { render: () => void; detach: ()
   const partsContainer = getElement<HTMLElement>('#body-parts');
   const fieldsContainer = getElement<HTMLElement>('#body-fields');
   const resetButton = getElement<HTMLButtonElement>('#body-reset');
+  const toggle = getElement<HTMLButtonElement>('#body-toggle');
   const detachDropdown = setupDropdown('#body-toggle', '#body-panel');
 
   // Um botão por parte do corpo.
@@ -68,8 +71,10 @@ export function setupBodyPanel(viewer: Viewer): { render: () => void; detach: ()
   /** Redesenha o painel para a parte atual e as medidas dela. */
   const render = (): void => {
     const id = viewer.getBodyPart();
-    const part = BODY_PARTS[id];
     const measurements = viewer.getMeasurements();
+    toggle.hidden = isPieceId(id);
+    if (isPieceId(id) || !measurements) return;
+    const part = BODY_PARTS[id];
 
     for (const [partId, button] of partButtons) {
       button.setAttribute('aria-pressed', String(partId === id));
@@ -93,7 +98,9 @@ export function setupBodyPanel(viewer: Viewer): { render: () => void; detach: ()
   };
 
   resetButton.addEventListener('click', () => {
-    viewer.setMeasurements(BODY_PARTS[viewer.getBodyPart()].defaults);
+    const id = viewer.getBodyPart();
+    if (isPieceId(id)) return;
+    viewer.setMeasurements(BODY_PARTS[id].defaults);
     render();
   });
 

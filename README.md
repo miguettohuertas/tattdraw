@@ -4,11 +4,10 @@ App para tatuadores modelarem a parte do corpo do cliente em 3D, desenharem a ta
 gravarem um vídeo para mostrar como vai ficar. Roda no navegador e, empacotado com Capacitor, em
 tablets e celulares Android.
 
-> Estado atual: **prova de conceito**. Dá para escolher a parte do corpo (antebraço ou braço),
-> ajustá-la às medidas do cliente, pintar com caneta ou mouse, escolher cor e tamanho, apagar,
-> desfazer, trabalhar em camadas e aplicar desenhos prontos. O trabalho é salvo sozinho no
-> aparelho e pode ir para um arquivo, e vira um vídeo para mandar ao cliente. Ainda faltam outras
-> partes do corpo e o app Android.
+> Estado atual: **prova de conceito**. Dá para escolher um corpo masculino ou feminino, trabalhar nele
+> inteiro ou separar uma parte, pintar com caneta ou mouse, apagar, desfazer, usar camadas e
+> aplicar desenhos prontos. O trabalho é salvo sozinho no aparelho, pode ir para um arquivo e vira
+> um vídeo para mandar ao cliente. Ainda falta o app Android.
 
 ## Como usar
 
@@ -28,7 +27,7 @@ tablets e celulares Android.
 | Ícone de folhas empilhadas                           | Abre e fecha o painel de camadas (Esc fecha)      |
 | Ícone de pasta                                       | Abre e fecha o painel Projeto (salvar e abrir)    |
 | Ctrl+S                                               | Salva no aparelho na hora                         |
-| Ícone de régua                                       | Abre e fecha o painel Corpo (parte e medidas)     |
+| Botão com o nome da parte                            | Escolhe outra parte ou o corpo inteiro            |
 | Ícone de imagem                                      | Importa um desenho pronto para usar como carimbo  |
 
 O tamanho é a largura do traço na pele com pressão máxima da caneta; com pouca pressão, o traço
@@ -52,13 +51,27 @@ escolhida, que aparece destacada no painel. A lista mostra a camada de cima prim
 Desenhar, apagar, limpar, criar e excluir camada podem ser desfeitos. Ocultar, reordenar e mudar
 a opacidade não entram no histórico. O limite é de 8 camadas (4 com `?tex=4096`).
 
-### Parte do corpo e medidas
+### Corpo e partes
 
-No painel Corpo (ícone de régua), os botões no alto escolhem a parte do corpo. **Cada parte
-guarda o seu próprio desenho**, com camadas e histórico separados: trocar de parte não apaga
-nada, e voltar traz tudo como estava. A câmera volta à posição inicial na troca.
+O app abre na tela de início. **Continuar** volta ao último desenho; **Masculino** ou **Feminino**
+começa um projeto novo e abre a escolha da parte:
 
-Cada parte é gerada a partir de quatro medidas, tiradas do cliente com uma fita métrica.
+- Toque no corpo 3D ou na lista. A parte fica destacada, e arrastar gira o corpo.
+- **Separar** abre só aquela parte, com mais detalhe para o traço.
+- **Trabalhar no corpo inteiro** abre o corpo todo.
+
+No editor, o botão com o nome da parte volta para essa escolha, e a seta volta ao início. Os botões
+Frente, Direita, Costas e Esquerda mostram a peça inteira de cada lado (os lados são os da pessoa).
+
+**Cada parte guarda o seu próprio desenho**, com camadas e histórico separados. O que foi desenhado
+numa parte aparece no corpo inteiro e nas outras que mostram a mesma pele, mas só é editado na parte
+em que foi feito. Um ponto na lista marca as partes que já têm desenho. Detalhes em
+`docs/adr/0013-corpo-inteiro.md`.
+
+### Medidas (só em projetos antigos)
+
+Projetos salvos antes do corpo inteiro abrem como eram, com os membros simples e o painel Corpo
+(ícone de régua). Cada parte vem de quatro medidas, tiradas do cliente com uma fita métrica.
 
 **Antebraço** (padrão 26, 16, 26 e 24 cm)
 
@@ -78,21 +91,41 @@ Cada parte é gerada a partir de quatro medidas, tiradas do cliente com uma fita
 | Bíceps      | Circunferência na parte mais grossa, com o braço relaxado | 20 a 55 cm |
 | Axila       | Circunferência no alto do braço, na altura da axila       | 22 a 58 cm |
 
-**Ajuste as medidas antes de desenhar:** o desenho acompanha a pele, então estica se o braço
-mudar depois. "Restaurar medidas" volta a parte atual ao padrão dela. Mudar as medidas não
-entra no histórico. Detalhes em `docs/adr/0008-antebraco-parametrico.md` e
-`docs/adr/0009-partes-do-corpo.md`.
+**Panturrilha** (padrão 36, 22, 37 e 34 cm)
+
+| Medida      | Onde medir                                     | Limites    |
+| ----------- | ---------------------------------------------- | ---------- |
+| Comprimento | Do osso do tornozelo até logo abaixo do joelho | 24 a 50 cm |
+| Tornozelo   | Circunferência logo acima do osso do tornozelo | 16 a 34 cm |
+| Panturrilha | Circunferência na parte mais grossa            | 24 a 60 cm |
+| Joelho      | Circunferência logo abaixo do joelho           | 24 a 56 cm |
+
+**Coxa** (padrão 40, 40, 52 e 58 cm)
+
+| Medida       | Onde medir                                           | Limites    |
+| ------------ | ---------------------------------------------------- | ---------- |
+| Comprimento  | De logo acima do joelho até a virilha                | 26 a 56 cm |
+| Joelho       | Circunferência logo acima do joelho                  | 28 a 64 cm |
+| Meio da coxa | Circunferência no meio da coxa                       | 32 a 84 cm |
+| Virilha      | Circunferência no alto da coxa, na altura da virilha | 36 a 92 cm |
+
+A perna é vista pelo lado de fora, com a frente (canela ou quadríceps) para cima.
+
+**Ajuste as medidas antes de desenhar:** o desenho acompanha a pele, então estica se elas
+mudarem depois. "Restaurar medidas" volta a parte atual ao padrão dela. Mudar as medidas não
+entra no histórico. Detalhes em `docs/adr/0008-antebraco-parametrico.md`,
+`docs/adr/0009-partes-do-corpo.md` e `docs/adr/0012-perna.md`.
 
 ### Projeto (salvar e abrir)
 
 **O projeto é salvo sozinho neste aparelho**, pouco depois de cada mudança e na hora em que o app
-vai para o fundo. Ao abrir o app de novo, ele volta como estava: partes do corpo, medidas,
+vai para o fundo. Ao abrir o app de novo, **Continuar** o traz como estava: partes do corpo, medidas,
 camadas e desenho. O painel Projeto mostra a hora do último salvamento.
 
 | No painel          | Resultado                                                         |
 | ------------------ | ----------------------------------------------------------------- |
 | Nome do projeto    | Por exemplo, o nome do cliente; vira o nome do arquivo            |
-| **Novo**           | Começa um projeto vazio (pede confirmação se houver desenho)      |
+| **Novo**           | Volta ao início, para escolher o corpo de um projeto vazio        |
 | **Abrir**          | Abre um arquivo `.tattdraw` no lugar do projeto atual             |
 | **Salvar arquivo** | Baixa o projeto num arquivo `.tattdraw` (cópia ou outro aparelho) |
 
@@ -121,7 +154,7 @@ No modo **Ao vivo**, você move o membro enquanto grava: arraste para girar, e u
 do mouse para aproximar. **Parar** termina e mostra o vídeo; **Cancelar** ou Esc descarta. Aos 60 s
 a gravação para sozinha.
 
-No formato Em pé, o membro aparece em pé, com o punho (ou o cotovelo, no braço) embaixo. O vídeo
+No formato Em pé, o membro aparece em pé, com a ponta de baixo (punho, cotovelo, tornozelo ou joelho) embaixo. O vídeo
 fica pronto em poucos segundos e abre numa janela, tocando em repetição:
 
 - **Compartilhar** manda o vídeo para outro app (WhatsApp, Instagram). Só aparece onde o sistema
@@ -192,12 +225,13 @@ tattdraw/
 ├─ apps/
 │  └─ web/                # o app: HTML, ponto de entrada e configuração do Vite
 ├─ packages/
-│  ├─ body/               # partes do corpo geradas por medidas (antebraço e braço)
+│  ├─ body/               # corpo inteiro e suas partes; membros por medidas (antigos)
 │  ├─ paint-engine/       # lógica de pintura, sem UI e sem three.js (testável)
 │  ├─ project-format/     # arquivo de projeto (.tattdraw) com versão, sem UI (testável)
 │  ├─ recorder/           # vídeo: movimento, formatos e gravação em MP4 (sem three.js)
 │  └─ viewer/             # cena 3D: câmera, luzes, modelo, materiais
 ├─ assets/                # modelos .glb e texturas (Git LFS) + licenças
+├─ tools/                 # scripts que geram arquivos do projeto (corpos 3D)
 ├─ docs/adr/              # registro das decisões de arquitetura
 └─ .github/workflows/     # CI: verificações automáticas a cada push
 ```

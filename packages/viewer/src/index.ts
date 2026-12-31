@@ -10,5 +10,23 @@ export type {
   LayerToLoad,
 } from './paint-surface';
 export type { LayerInfo } from '@tattdraw/paint-engine';
-export { BODY_PART_ORDER, BODY_PARTS } from '@tattdraw/body';
-export type { BodyPart, BodyPartId, LimbMeasurements, MeasurementField } from '@tattdraw/body';
+export {
+  BODY_PART_ORDER,
+  BODY_PARTS,
+  BodyModel,
+  isPieceId,
+  parseBodyData,
+  pieceOf,
+  PIECES,
+} from '@tattdraw/body';
+export type {
+  BodyPart,
+  BodyPartId,
+  BodySex,
+  LimbMeasurements,
+  MeasurementField,
+  PartId,
+  Piece,
+  PieceId,
+  Region,
+} from '@tattdraw/body';

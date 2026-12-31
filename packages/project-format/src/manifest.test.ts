@@ -17,6 +17,7 @@ function sample(): ProjectManifest {
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-07T14:32:00.000Z',
     textureSize: 2048,
+    bodySex: 'female',
     currentPart: 'upperArm',
     parts: [
       {
@@ -56,6 +57,35 @@ function layersOf(project: ReturnType<typeof raw>, partIndex = 0): Record<string
 describe('parseManifest', () => {
   it('aceita um projeto válido sem mudar nada', () => {
     expect(parseManifest(raw())).toEqual(sample());
+  });
+
+  it('abre um projeto da versão 1, só com os membros simples', () => {
+    const project = raw();
+    project.version = 1;
+    delete project.bodySex;
+    expect(parseManifest(project)).toEqual({ ...sample(), bodySex: 'male' });
+  });
+
+  it('aceita peças do corpo, que não têm medidas', () => {
+    const project = raw();
+    project.currentPart = 'arm-l';
+    project.parts[1] = {
+      id: 'arm-l',
+      measurements: null,
+      activeLayerId: 'layer-1',
+      layers: [
+        {
+          id: 'layer-1',
+          name: 'Camada 1',
+          visible: true,
+          opacity: 1,
+          image: 'parts/arm-l/layer-1.png',
+        },
+      ],
+    };
+    const parsed = parseManifest(project);
+    expect(parsed.currentPart).toBe('arm-l');
+    expect(parsed.parts[1]).toEqual(project.parts[1]);
   });
 
   it('recusa o que não é projeto do TattDraw', () => {
