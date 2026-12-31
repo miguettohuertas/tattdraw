@@ -1,7 +1,8 @@
-import { Raycaster, Vector2 } from 'three';
+import { Raycaster, Vector2, Vector3 } from 'three';
 import type { Camera, Intersection, Mesh } from 'three';
 import { brushRadius, interpolateStroke } from '@tattdraw/paint-engine';
 import type { StrokePoint } from '@tattdraw/paint-engine';
+import type { SkinPoint } from './brush-projector';
 import type { BrushTool, PaintSurface } from './paint-surface';
 import { capturePointer } from './pointer-capture';
 
@@ -22,6 +23,8 @@ export interface PaintInputOptions {
    * parte do corpo (cada parte guarda o seu desenho).
    */
   getSurface: () => PaintSurface;
+  /** Pinta estes pontos do traço na superfície. */
+  paint: (surface: PaintSurface, points: SkinPoint[]) => void;
   /**
    * O pincel atual. É lido a cada carimbo, então quem chamou pode alterar o objeto a qualquer
    * momento (trocar cor, tamanho ou ferramenta) e o próximo carimbo já usa o valor novo.
@@ -33,10 +36,17 @@ export interface PaintInputOptions {
 
 /**
  * Distância, em pixels de tela, entre dois pontos testados ao longo do traço.
- * Interpolamos na tela (e não na textura) e lançamos um raio em cada ponto: assim o traço segue a
- * curvatura do corpo e atravessa costuras do UV sem riscos retos atravessando a textura.
+ * Interpolamos na tela e lançamos um raio em cada ponto, para o traço seguir a curvatura do corpo.
+ * Entre dois pontos vizinhos, o pincel liga em linha reta.
  */
-const SCREEN_SPACING_PX = 1;
+const SCREEN_SPACING_PX = 3;
+
+/**
+ * Se dois pontos vizinhos na tela caem longe um do outro na pele, a caneta pulou de um lugar para
+ * outro (do braço para a barriga atrás dele), e o traço não deve atravessar o vão. O limite é uma
+ * parte da distância até a câmera, porque de longe cada pixel vale mais pele.
+ */
+const MAX_JUMP = 0.04;
 
 /**
  * Liga a caneta (e o mouse) à pintura.
@@ -55,12 +65,14 @@ const SCREEN_SPACING_PX = 1;
 export function attachPaintInput(options: PaintInputOptions): () => void {
   const { canvas, camera, target, getSurface, brush } = options;
   const raycaster = new Raycaster();
-  // Só precisamos do primeiro ponto atingido; com a BVH (body-geometry.ts), isso é bem mais rápido.
+  // Só precisamos do primeiro ponto atingido; com a BVH (skin-model.ts), isso é bem mais rápido.
   raycaster.firstHitOnly = true;
   const ndc = new Vector2();
 
   let activePointer: number | null = null;
   let last: StrokePoint | null = null;
+  /** Último ponto do traço que caiu na pele; `null` logo depois de sair do modelo. */
+  let lastOnSkin: SkinPoint | null = null;
   /** A superfície em que o traço atual começou: ele termina nela, aconteça o que acontecer. */
   let surface: PaintSurface | null = null;
 
@@ -81,8 +93,14 @@ export function attachPaintInput(options: PaintInputOptions): () => void {
     pressure: e.pressure,
   });
 
-  const stampAt = (point: StrokePoint, hit: Intersection): void => {
-    surface?.stamp(hit, brushRadius(brush.radius, point.pressure), brush.tool, brush.color);
+  const toSkin = (point: StrokePoint, hit: Intersection): SkinPoint => {
+    const jump = lastOnSkin ? lastOnSkin.position.distanceTo(hit.point) : Infinity;
+    return {
+      position: hit.point.clone(),
+      normal: (hit.normal ?? hit.face?.normal ?? new Vector3(0, 0, 1)).clone(),
+      radius: brushRadius(brush.radius, point.pressure),
+      joined: jump < hit.distance * MAX_JUMP,
+    };
   };
 
   const onPointerDown = (e: PointerEvent): void => {
@@ -102,7 +120,9 @@ export function attachPaintInput(options: PaintInputOptions): () => void {
     // Tudo que for pintado até a caneta levantar conta como UMA ação para o desfazer.
     surface = getSurface();
     surface.beginStroke();
-    stampAt(last, hit);
+    lastOnSkin = null;
+    lastOnSkin = toSkin(last, hit);
+    options.paint(surface, [lastOnSkin]);
   };
 
   const onPointerMove = (e: PointerEvent): void => {
@@ -113,20 +133,25 @@ export function attachPaintInput(options: PaintInputOptions): () => void {
     const coalesced = e.getCoalescedEvents?.() ?? [];
     const events = coalesced.length > 0 ? coalesced : [e];
 
+    // Começa no último ponto já pintado, para o traço não ter falha entre um evento e outro.
+    const points: SkinPoint[] = lastOnSkin ? [lastOnSkin] : [];
     for (const ev of events) {
       const next = toPoint(ev);
       for (const point of interpolateStroke(last, next, SCREEN_SPACING_PX)) {
         const hit = hitAt(point.x, point.y);
-        if (hit) stampAt(point, hit);
+        lastOnSkin = hit ? toSkin(point, hit) : null;
+        if (lastOnSkin) points.push(lastOnSkin);
       }
       last = next;
     }
+    if (surface && points.length > 0) options.paint(surface, points);
   };
 
   const onPointerEnd = (e: PointerEvent): void => {
     if (e.pointerId !== activePointer) return;
     activePointer = null;
     last = null;
+    lastOnSkin = null;
     surface?.endStroke();
     surface = null;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);

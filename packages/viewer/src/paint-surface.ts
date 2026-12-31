@@ -1,5 +1,4 @@
-import { CanvasTexture, SRGBColorSpace, Vector2, Vector3 } from 'three';
-import type { BufferGeometry, Intersection, Mesh } from 'three';
+import { CanvasTexture, SRGBColorSpace } from 'three';
 import {
   activeIndexAfterRemoval,
   clampOpacity,
@@ -9,8 +8,6 @@ import {
   moveTarget,
   nextLayerName,
   toPixelRect,
-  uvScaleFromTriangle,
-  uvToPixel,
 } from '@tattdraw/paint-engine';
 import type { Bounds, LayerInfo, PixelRect } from '@tattdraw/paint-engine';
 
@@ -69,12 +66,32 @@ const nextRevision = (): number => ++lastRevision;
  * inverso (veja `History` no paint-engine).
  */
 type Entry =
-  /** Devolver estes pixels a um retângulo de uma camada (traço, borracha ou limpar). */
-  | { kind: 'patch'; layerId: string; x: number; y: number; pixels: HTMLCanvasElement }
+  /**
+   * Devolver estes pixels a uma camada (traço, borracha ou limpar). São vários retângulos porque
+   * um traço que cruza uma costura cai em lugares distantes da textura.
+   */
+  | { kind: 'patch'; layerId: string; parts: PatchPart[] }
   /** Recolocar uma camada excluída na posição `index`. */
   | { kind: 'restore-layer'; layer: Layer; index: number }
   /** Tirar uma camada da pilha (desfaz "nova camada"; refaz "excluir"). */
   | { kind: 'delete-layer'; layerId: string };
+
+interface PatchPart {
+  x: number;
+  y: number;
+  pixels: HTMLCanvasElement;
+}
+
+/** Um pedaço de traço já desenhado, para juntar à camada (veja `BrushProjector`). */
+export interface PaintedPatch {
+  /** Pedaço do mapa de textura em que ele cai. */
+  island: number;
+  x: number;
+  y: number;
+  image: HTMLCanvasElement;
+  width: number;
+  height: number;
+}
 
 /** Limites do histórico: até 50 ações ou 128 MB, o que vier primeiro. */
 const MAX_UNDO_STEPS = 50;
@@ -94,25 +111,24 @@ const MAX_LAYERS_LARGE_TEXTURE = 4;
  * - `composite`: cor da pele + camadas visíveis, de baixo para cima. É a textura do modelo.
  * - `backup`: cópia da camada em que se está pintando, como estava ANTES do traço atual.
  *
- * O fluxo de um carimbo do pincel:
- * 1. O raio da câmera atinge o modelo (`Intersection`), que informa o UV e o triângulo atingidos.
- * 2. Medimos quanto o UV estica naquele triângulo (`uvScaleFromTriangle`), para o pincel ter o
- *    mesmo tamanho na pele em qualquer lugar.
- * 3. Desenhamos uma elipse na camada ativa. O pincel pinta; a borracha torna transparente.
+ * - `underlay` (opcional): o que foi desenhado em outras peças do mesmo corpo, entre a pele e as
+ *   camadas. Só aparece; não se edita aqui.
+ *
+ * O fluxo de um traço:
+ * 1. O raio da câmera atinge o modelo em cada ponto do traço (paint-input.ts).
+ * 2. O `BrushProjector` calcula que pixels da textura ficam perto do traço, medindo na pele.
+ * 3. Juntamos esses pixels à camada ativa. O pincel pinta; a borracha torna transparente.
  * 4. Uma vez por quadro (`flush`), recombinamos só o retângulo que mudou e avisamos o three.js
  *    para reenviar a textura à GPU.
  *
  * O desfazer guarda recortes da camada (docs/adr/0005) e também as camadas criadas e excluídas
  * (docs/adr/0006).
- *
- * Limitação conhecida: um carimbo bem em cima da costura do UV (onde u volta de 1 para 0)
- * aparece cortado. Resolver isso faz parte do trabalho com o modelo de corpo definitivo.
  */
 export class PaintSurface {
   readonly texture: CanvasTexture;
   readonly size: number;
   /** Cor da pele: o fundo, por baixo de todas as camadas. */
-  readonly baseColor: string;
+  private readonly baseColor: string;
   readonly maxLayers: number;
 
   /** Chamado sempre que muda o que dá para desfazer ou refazer (para atualizar os botões). */
@@ -144,17 +160,11 @@ export class PaintSurface {
   /** Camada que está recebendo o traço em andamento (`null` fora de um traço). */
   private strokeLayer: Layer | null = null;
   private strokeActive = false;
-  private strokeBounds: Bounds | null = null;
+  /** Região mexida pelo traço, por pedaço do mapa de textura. */
+  private readonly strokeBounds = new Map<number, Bounds>();
+  private underlay: HTMLCanvasElement | null = null;
   /** Região do `composite` que precisa ser recombinada no próximo quadro. */
   private pending: Bounds | null = null;
-
-  // Vetores reaproveitados para não criar lixo de memória a cada carimbo.
-  private readonly p0 = new Vector3();
-  private readonly p1 = new Vector3();
-  private readonly p2 = new Vector3();
-  private readonly uv0 = new Vector2();
-  private readonly uv1 = new Vector2();
-  private readonly uv2 = new Vector2();
 
   constructor(size: number, baseColor: string) {
     this.size = size;
@@ -203,7 +213,7 @@ export class PaintSurface {
   /** Marca o começo de uma ação que poderá ser desfeita de uma vez só (um traço inteiro). */
   beginStroke(): void {
     this.strokeActive = true;
-    this.strokeBounds = null;
+    this.strokeBounds.clear();
 
     if (!this.active.info.visible) {
       // Pintar sem ver o resultado só confunde: avisamos e ignoramos o traço.
@@ -215,51 +225,32 @@ export class PaintSurface {
     this.syncBackup(this.active);
   }
 
-  /** Pinta um carimbo de raio `radius` (em unidades do mundo, ou seja, metros de pele). */
-  stamp(hit: Intersection, radius: number, tool: BrushTool, color: string): void {
-    const layer = this.strokeLayer;
-    if (!layer) return;
+  /** Verdadeiro quando o traço em andamento com `tool` pode mudar algum pixel. */
+  accepts(tool: BrushTool): boolean {
     // Apagar numa camada vazia não muda nada: não vale gastar um passo do histórico com isso.
-    if (tool === 'eraser' && layer.blank) return;
+    return this.strokeLayer !== null && !(tool === 'eraser' && this.strokeLayer.blank);
+  }
 
-    const mesh = hit.object as Mesh;
-    const geometry = mesh.geometry as BufferGeometry;
-    const position = geometry.getAttribute('position');
-    const uvAttr = geometry.getAttribute('uv');
-    if (!hit.face || !hit.uv || !position || !uvAttr) return;
-
-    // Lemos com getX/getY/getZ porque funcionam tanto em atributos comuns quanto nos
-    // "intercalados" (interleaved), que alguns arquivos glTF usam.
-    const { a, b, c } = hit.face;
-    const m = mesh.matrixWorld;
-    this.p0.set(position.getX(a), position.getY(a), position.getZ(a)).applyMatrix4(m);
-    this.p1.set(position.getX(b), position.getY(b), position.getZ(b)).applyMatrix4(m);
-    this.p2.set(position.getX(c), position.getY(c), position.getZ(c)).applyMatrix4(m);
-    this.uv0.set(uvAttr.getX(a), uvAttr.getY(a));
-    this.uv1.set(uvAttr.getX(b), uvAttr.getY(b));
-    this.uv2.set(uvAttr.getX(c), uvAttr.getY(c));
-
-    const scale = uvScaleFromTriangle(this.p0, this.p1, this.p2, this.uv0, this.uv1, this.uv2);
-    if (!scale) return;
-
-    const center = uvToPixel({ u: hit.uv.x, v: hit.uv.y }, this.size, this.size);
-    const rx = (radius / scale.u) * this.size;
-    const ry = (radius / scale.v) * this.size;
+  /** Junta à camada ativa os pedaços de traço calculados pelo `BrushProjector`. */
+  paint(patches: readonly PaintedPatch[], tool: BrushTool): void {
+    const layer = this.strokeLayer;
+    if (!layer || !this.accepts(tool) || patches.length === 0) return;
 
     const { ctx } = layer;
     // 'destination-out' faz o desenho APAGAR o que está embaixo dele (deixa transparente),
     // em vez de pintar por cima. É assim que a borracha revela as camadas de baixo e a pele.
     ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(center.x, center.y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
+    for (const { island, x, y, width, height, image } of patches) {
+      ctx.drawImage(image, 0, 0, width, height, x, y, width, height);
+      const [cx, cy, rx, ry] = [x + width / 2, y + height / 2, width / 2, height / 2];
+      const bounds = includeEllipse(this.strokeBounds.get(island) ?? null, cx, cy, rx, ry);
+      this.strokeBounds.set(island, bounds);
+      this.pending = includeEllipse(this.pending, cx, cy, rx, ry);
+    }
     ctx.globalCompositeOperation = 'source-over';
 
     if (tool === 'pen') layer.blank = false;
     layer.revision = nextRevision();
-    this.strokeBounds = includeEllipse(this.strokeBounds, center.x, center.y, rx, ry);
-    this.pending = includeEllipse(this.pending, center.x, center.y, rx, ry);
   }
 
   /** Fecha a ação aberta por `beginStroke` e a registra no histórico. */
@@ -268,12 +259,14 @@ export class PaintSurface {
     this.strokeActive = false;
 
     const layer = this.strokeLayer;
-    const rect = this.strokeBounds && toPixelRect(this.strokeBounds, this.size, this.size);
+    const rects = [...this.strokeBounds.values()]
+      .map((bounds) => toPixelRect(bounds, this.size, this.size))
+      .filter((rect) => rect !== null);
     this.strokeLayer = null;
-    this.strokeBounds = null;
-    if (!layer || !rect) return; // o traço não chegou a pintar nada
+    this.strokeBounds.clear();
+    if (!layer || rects.length === 0) return; // o traço não chegou a pintar nada
 
-    this.commit(layer, rect);
+    this.commit(layer, rects);
   }
 
   /** Apaga tudo da camada ativa. Também pode ser desfeito. */
@@ -285,7 +278,38 @@ export class PaintSurface {
     layer.ctx.clearRect(0, 0, this.size, this.size);
     layer.blank = true;
     layer.revision = nextRevision();
-    this.commit(layer, { x: 0, y: 0, width: this.size, height: this.size });
+    this.commit(layer, [this.fullRect]);
+  }
+
+  // ----------------------------------------------------------------------------------------
+  // Desenho das outras peças
+  // ----------------------------------------------------------------------------------------
+
+  /** Mostra uma imagem entre a pele e as camadas (`null` tira). Não entra no projeto salvo. */
+  setUnderlay(image: HTMLCanvasElement | null): void {
+    if (!image && !this.underlay) return;
+    this.underlay = image;
+    this.invalidateAll();
+  }
+
+  /** Verdadeiro se não há nada aqui que valha guardar: nem desenho, nem algo para desfazer. */
+  get untouched(): boolean {
+    const { canUndo, canRedo } = this.historyState;
+    return !canUndo && !canRedo && this.layers.every((layer) => layer.blank);
+  }
+
+  /** As camadas visíveis juntas, sem a pele. `null` se não há nada para ver. */
+  flatten(): HTMLCanvasElement | null {
+    const seen = this.layers.filter(
+      ({ info, blank }) => !blank && info.visible && info.opacity > 0,
+    );
+    if (seen.length === 0) return null;
+    const [canvas, ctx] = createCanvas(this.size, this.size);
+    for (const layer of seen) {
+      ctx.globalAlpha = layer.info.opacity;
+      ctx.drawImage(layer.canvas, 0, 0);
+    }
+    return canvas;
   }
 
   // ----------------------------------------------------------------------------------------
@@ -322,7 +346,7 @@ export class PaintSurface {
       layer.ctx.drawImage(image, 0, 0, this.size, this.size);
       layer.blank = false;
       layer.revision = nextRevision();
-      this.commit(layer, { x: 0, y: 0, width: this.size, height: this.size });
+      this.commit(layer, [this.fullRect]);
       return 'active-layer';
     }
 
@@ -397,7 +421,7 @@ export class PaintSurface {
     if (layers.length === 0) throw new Error('Um projeto precisa de pelo menos uma camada');
     this.strokeActive = false;
     this.strokeLayer = null;
-    this.strokeBounds = null;
+    this.strokeBounds.clear();
     this.backupLayer = null;
     this.history.clear();
 
@@ -473,6 +497,9 @@ export class PaintSurface {
     ctx.globalAlpha = 1;
     ctx.fillStyle = this.baseColor;
     ctx.fillRect(x, y, width, height);
+    if (this.underlay) {
+      ctx.drawImage(this.underlay, x, y, width, height, x, y, width, height);
+    }
     for (const layer of this.layers) {
       if (!layer.info.visible || layer.info.opacity === 0) continue;
       ctx.globalAlpha = layer.info.opacity;
@@ -517,20 +544,21 @@ export class PaintSurface {
   }
 
   /**
-   * Registra no histórico o que mudou em `rect` e atualiza o backup.
+   * Registra no histórico o que mudou em `rects` e atualiza o backup.
    * O backup ainda tem a camada como era antes: esse recorte é o que o desfazer devolve.
    */
-  private commit(layer: Layer, rect: PixelRect): void {
-    const before = copyRegion(this.backup, rect);
-    this.history.push({
-      kind: 'patch',
-      layerId: layer.info.id,
+  private commit(layer: Layer, rects: PixelRect[]): void {
+    // Primeiro todos os recortes, depois o backup: os retângulos podem se sobrepor.
+    const parts = rects.map((rect) => ({
       x: rect.x,
       y: rect.y,
-      pixels: before,
-    });
-    pasteRegion(this.backupCtx, layer.canvas, rect);
-    this.invalidate(rect);
+      pixels: copyRegion(this.backup, rect),
+    }));
+    this.history.push({ kind: 'patch', layerId: layer.info.id, parts });
+    for (const rect of rects) {
+      pasteRegion(this.backupCtx, layer.canvas, rect);
+      this.invalidate(rect);
+    }
     this.notifyHistory();
   }
 
@@ -541,20 +569,26 @@ export class PaintSurface {
         const layer = this.findLayer(entry.layerId);
         if (!layer)
           throw new Error(`Histórico aponta para a camada ${entry.layerId}, que não existe`);
-        const rect = {
-          x: entry.x,
-          y: entry.y,
-          width: entry.pixels.width,
-          height: entry.pixels.height,
-        };
         this.syncBackup(layer);
-        const current = copyRegion(this.backup, rect);
-        pasteRegion(layer.ctx, entry.pixels, rect, 0, 0);
-        pasteRegion(this.backupCtx, entry.pixels, rect, 0, 0);
+        const rectOf = ({ x, y, pixels }: PatchPart): PixelRect => ({
+          x,
+          y,
+          width: pixels.width,
+          height: pixels.height,
+        });
+        const current = entry.parts.map((part) => ({
+          ...part,
+          pixels: copyRegion(this.backup, rectOf(part)),
+        }));
+        for (const part of entry.parts) {
+          const rect = rectOf(part);
+          pasteRegion(layer.ctx, part.pixels, rect, 0, 0);
+          pasteRegion(this.backupCtx, part.pixels, rect, 0, 0);
+          this.invalidate(rect);
+        }
         layer.blank = false;
         layer.revision = nextRevision();
-        this.invalidate(rect);
-        return { ...entry, pixels: current };
+        return { ...entry, parts: current };
       }
       case 'restore-layer': {
         this.layers.splice(entry.index, 0, entry.layer);
@@ -603,7 +637,10 @@ export class PaintSurface {
   private costOf(entry: Entry): number {
     switch (entry.kind) {
       case 'patch':
-        return entry.pixels.width * entry.pixels.height * BYTES_PER_PIXEL;
+        return entry.parts.reduce(
+          (total, { pixels }) => total + pixels.width * pixels.height * BYTES_PER_PIXEL,
+          0,
+        );
       case 'restore-layer':
         return this.size * this.size * BYTES_PER_PIXEL; // a camada excluída continua na memória
       case 'delete-layer':
@@ -622,7 +659,11 @@ export class PaintSurface {
   }
 
   private invalidateAll(): void {
-    this.invalidate({ x: 0, y: 0, width: this.size, height: this.size });
+    this.invalidate(this.fullRect);
+  }
+
+  private get fullRect(): PixelRect {
+    return { x: 0, y: 0, width: this.size, height: this.size };
   }
 
   // Toda mudança que o usuário vê passa por um destes avisos, então eles também avisam o

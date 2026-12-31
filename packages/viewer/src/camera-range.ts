@@ -1,4 +1,4 @@
-import type { LimbMeasurements, LimbShape } from '@tattdraw/body';
+import type { LimbMeasurements, LimbShape, PieceMesh } from '@tattdraw/body';
 
 /** Distâncias da câmera ao centro do membro, em metros. */
 export interface CameraRange {
@@ -39,4 +39,26 @@ export function cameraRange(
     start: Math.max(BASE_START, (halfLength * MARGIN) / halfWidthTan),
     min: Math.max(BASE_MIN, thickest + SKIN_GAP),
   };
+}
+
+/** Distância mínima até o ponto que a câmera olha, numa peça do corpo. */
+const PIECE_MIN = 0.03;
+/** Espaço livre em volta de uma peça ao abrir. As barras do app cobrem um pouco das bordas. */
+const PIECE_MARGIN = 1.25;
+
+/**
+ * O mesmo para uma peça do corpo realista, que fica em pé: ela precisa caber na altura da tela e,
+ * numa tela estreita, na largura. O limite de aproximação é pequeno porque a câmera pode olhar
+ * para qualquer ponto da peça; quem impede que ela entre na pele é o viewer (`keepOutside`).
+ *
+ * `halfHeightTan` é a tangente do meio ângulo vertical da câmera; `aspect`, largura ÷ altura.
+ */
+export function pieceCameraRange(
+  { halfHeight, radius }: Pick<PieceMesh, 'halfHeight' | 'radius'>,
+  halfHeightTan: number,
+  aspect: number,
+): CameraRange {
+  const fit = Math.max(halfHeight, radius / aspect) / halfHeightTan;
+  // A parte da frente está mais perto da câmera que o centro: somamos a profundidade.
+  return { start: fit * PIECE_MARGIN + radius * 0.5, min: PIECE_MIN };
 }

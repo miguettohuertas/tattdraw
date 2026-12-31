@@ -1,23 +1,20 @@
 import {
   CanvasTexture,
-  Color,
   DoubleSide,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   NoBlending,
   NoColorSpace,
-  OrthographicCamera,
   Raycaster,
-  Scene,
   ShaderMaterial,
   SRGBColorSpace,
   Vector2,
   Vector3,
-  WebGLRenderTarget,
 } from 'three';
-import type { Camera, Intersection, WebGLRenderer } from 'three';
+import type { BufferGeometry, Camera, Intersection, WebGLRenderer } from 'three';
 import { surfaceFrame } from '@tattdraw/paint-engine';
+import { bakeToCanvas } from './texture-bake';
 
 export interface DecalSettings {
   /**
@@ -48,10 +45,13 @@ uniform mat4 decalProjector;
 uniform vec3 decalNormal;
 ${DECAL_VARYINGS}
 `;
+const DECAL_OUTSIDE = /* glsl */ `
+decalUv.x < 0.0 || decalUv.x > 1.0 || decalUv.y < 0.0 || decalUv.y > 1.0 ||
+abs( vDecalCoord.z ) > 0.5 || vDecalFacing < ${MIN_FACING.toFixed(2)}
+`;
 const DECAL_DISCARD = /* glsl */ `
 vec2 decalUv = vDecalCoord.xy + 0.5;
-if ( decalUv.x < 0.0 || decalUv.x > 1.0 || decalUv.y < 0.0 || decalUv.y > 1.0 ||
-     abs( vDecalCoord.z ) > 0.5 || vDecalFacing < ${MIN_FACING.toFixed(2)} ) discard;
+if ( ${DECAL_OUTSIDE} ) discard;
 `;
 
 /**
@@ -72,6 +72,8 @@ export class DecalTool {
   private readonly renderer: WebGLRenderer;
   private readonly target: Mesh;
   private readonly camera: Camera;
+  /** A malha com as abas em volta de cada recorte do mapa (veja skin-model.ts). */
+  private uvGeometry: BufferGeometry;
 
   private readonly projector = new Matrix4();
   private readonly projectorNormal = new Vector3();
@@ -88,9 +90,16 @@ export class DecalTool {
 
   private readonly raycaster = new Raycaster();
 
-  constructor(renderer: WebGLRenderer, target: Mesh, camera: Camera, roughness: number) {
+  constructor(
+    renderer: WebGLRenderer,
+    target: Mesh,
+    uvGeometry: BufferGeometry,
+    camera: Camera,
+    roughness: number,
+  ) {
     this.renderer = renderer;
     this.target = target;
+    this.uvGeometry = uvGeometry;
     this.camera = camera;
     // Só precisamos do primeiro ponto atingido; com a BVH, isso deixa o raio ainda mais rápido.
     this.raycaster.firstHitOnly = true;
@@ -208,9 +217,8 @@ export class DecalTool {
       vertexShader: /* glsl */ `
         ${DECAL_VERTEX_UNIFORMS}
         void main() {
-          vec4 world = modelMatrix * vec4( position, 1.0 );
-          vDecalCoord = ( decalProjector * world ).xyz;
-          vDecalFacing = dot( normalize( mat3( modelMatrix ) * normal ), decalNormal );
+          vDecalCoord = ( decalProjector * vec4( position, 1.0 ) ).xyz;
+          vDecalFacing = dot( normalize( normal ), decalNormal );
           // O truque: a posição na tela é a posição na textura (UV de 0..1 vira -1..1).
           gl_Position = vec4( uv * 2.0 - 1.0, 0.0, 1.0 );
         }`,
@@ -218,7 +226,10 @@ export class DecalTool {
         uniform sampler2D map;
         ${DECAL_VARYINGS}
         void main() {
-          ${DECAL_DISCARD}
+          // Fora do carimbo, transparente (e não "discard"): a malha apaga as abas dos vizinhos.
+          gl_FragColor = vec4( 0.0 );
+          vec2 decalUv = vDecalCoord.xy + 0.5;
+          if ( ${DECAL_OUTSIDE} ) return;
           gl_FragColor = texture2D( map, decalUv );
         }`,
       blending: NoBlending,
@@ -228,50 +239,15 @@ export class DecalTool {
       side: DoubleSide,
     });
 
-    const mesh = new Mesh(this.target.geometry, material);
-    mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(this.target.matrixWorld);
-    mesh.frustumCulled = false;
-    const scene = new Scene();
-    scene.add(mesh);
-
-    const renderTarget = new WebGLRenderTarget(size, size);
-    const previousTarget = this.renderer.getRenderTarget();
-    const previousClear = this.renderer.getClearColor(new Color());
-    const previousAlpha = this.renderer.getClearAlpha();
-
-    this.renderer.setRenderTarget(renderTarget);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.clear();
-    this.renderer.render(scene, new OrthographicCamera());
-
-    const pixels = new Uint8Array(size * size * 4);
-    this.renderer.readRenderTargetPixels(renderTarget, 0, 0, size, size, pixels);
-
-    this.renderer.setRenderTarget(previousTarget);
-    this.renderer.setClearColor(previousClear, previousAlpha);
-    renderTarget.dispose();
+    const canvas = bakeToCanvas(this.renderer, this.uvGeometry, material, size);
     material.dispose();
     texture.dispose();
-
-    // A placa de vídeo entrega as linhas de baixo para cima; o canvas espera de cima para baixo.
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Este navegador não oferece canvas 2D');
-    const imageData = ctx.createImageData(size, size);
-    const rowBytes = size * 4;
-    for (let row = 0; row < size; row++) {
-      const from = row * rowBytes;
-      imageData.data.set(pixels.subarray(from, from + rowBytes), (size - 1 - row) * rowBytes);
-    }
-    ctx.putImageData(imageData, 0, 0);
     return canvas;
   }
 
   /** Chamar depois de trocar a geometria do modelo (por exemplo, ao mudar as medidas). */
-  syncGeometry(): void {
+  syncGeometry(uvGeometry: BufferGeometry): void {
+    this.uvGeometry = uvGeometry;
     this.preview.geometry = this.target.geometry;
   }
 
