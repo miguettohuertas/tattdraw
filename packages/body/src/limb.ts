@@ -39,6 +39,11 @@ export interface Bulge {
 export interface LimbShape {
   /** Onde fica a parte mais grossa, de 0 (distal) a 1 (proximal). */
   peakT: number;
+  /**
+   * O membro engrossa de ponta a ponta, sem uma "barriga" em `peakT` (a coxa). O perfil passa por
+   * `peakT` sem parar de crescer; sem isso, apareceria um degrau ali.
+   */
+  tapered?: boolean;
   /** Largura ÷ espessura da seção na ponta distal e na proximal. 1 = redonda. */
   flatness: [number, number];
   bulges: Bulge[];
@@ -92,8 +97,29 @@ export function clampLimb(m: LimbMeasurements, limits: MeasurementLimits): LimbM
  * O perfil sai da ponta distal, chega ao mais grosso em `peakT` e vai até a ponta proximal,
  * sempre com transições suaves. As três medidas são respeitadas exatamente nos pontos 0,
  * `peakT` e 1.
+ *
+ * Com `tapered`, se as medidas só crescem (ou só diminuem), o perfil passa por `peakT` inclinado.
+ * A inclinação é a média harmônica das dos dois trechos, que garante que ele nunca passa do ponto.
  */
-export function limbCircumferenceAt(m: LimbMeasurements, peakT: number, t: number): number {
+export function limbCircumferenceAt(
+  m: LimbMeasurements,
+  { peakT, tapered = false }: Pick<LimbShape, 'peakT' | 'tapered'>,
+  t: number,
+): number {
+  const before = (m.peakCm - m.distalCm) / peakT;
+  const after = (m.proximalCm - m.peakCm) / (1 - peakT);
+  if (tapered && before * after > 0) {
+    const slope = (2 * before * after) / (before + after);
+    // `smoothstep` chega parado; o termo com `slope` acrescenta a inclinação em `peakT`.
+    if (t <= peakT) {
+      const s = t / peakT;
+      const lean = slope * peakT * s * s * (s - 1);
+      return m.distalCm + (m.peakCm - m.distalCm) * smoothstep(s) + lean;
+    }
+    const s = (t - peakT) / (1 - peakT);
+    const lean = slope * (1 - peakT) * s * (1 - s) * (1 - s);
+    return m.peakCm + (m.proximalCm - m.peakCm) * smoothstep(s) + lean;
+  }
   if (t <= peakT) {
     return m.distalCm + (m.peakCm - m.distalCm) * smoothstep(t / peakT);
   }
@@ -169,7 +195,7 @@ export function buildLimb(
   const section = (t: number): [number, number][] => {
     const unit: [number, number][] = [];
     for (let j = 0; j < radialSegments; j++) unit.push(sectionPoint(shape, t, angleOf(j)));
-    const scale = limbCircumferenceAt(m, shape.peakT, t) / 100 / perimeter(unit);
+    const scale = limbCircumferenceAt(m, shape, t) / 100 / perimeter(unit);
     return unit.map(([y, z]) => [y * scale, z * scale]);
   };
 

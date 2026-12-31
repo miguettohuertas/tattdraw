@@ -4,7 +4,7 @@ App para tatuadores modelarem a parte do corpo do cliente em 3D, desenharem a ta
 gravarem um vídeo para mostrar como vai ficar. Roda no navegador e, empacotado com Capacitor, em
 tablets e celulares Android.
 
-> Estado atual: **prova de conceito**. Dá para escolher a parte do corpo (antebraço ou braço),
+> Estado atual: **prova de conceito**. Dá para escolher a parte do corpo (antebraço, braço, panturrilha ou coxa),
 > ajustá-la às medidas do cliente, pintar com caneta ou mouse, escolher cor e tamanho, apagar,
 > desfazer, trabalhar em camadas e aplicar desenhos prontos. O trabalho é salvo sozinho no
 > aparelho e pode ir para um arquivo, e vira um vídeo para mandar ao cliente. Ainda faltam outras
@@ -78,10 +78,30 @@ Cada parte é gerada a partir de quatro medidas, tiradas do cliente com uma fita
 | Bíceps      | Circunferência na parte mais grossa, com o braço relaxado | 20 a 55 cm |
 | Axila       | Circunferência no alto do braço, na altura da axila       | 22 a 58 cm |
 
-**Ajuste as medidas antes de desenhar:** o desenho acompanha a pele, então estica se o braço
-mudar depois. "Restaurar medidas" volta a parte atual ao padrão dela. Mudar as medidas não
-entra no histórico. Detalhes em `docs/adr/0008-antebraco-parametrico.md` e
-`docs/adr/0009-partes-do-corpo.md`.
+**Panturrilha** (padrão 36, 22, 37 e 34 cm)
+
+| Medida      | Onde medir                                     | Limites    |
+| ----------- | ---------------------------------------------- | ---------- |
+| Comprimento | Do osso do tornozelo até logo abaixo do joelho | 24 a 50 cm |
+| Tornozelo   | Circunferência logo acima do osso do tornozelo | 16 a 34 cm |
+| Panturrilha | Circunferência na parte mais grossa            | 24 a 60 cm |
+| Joelho      | Circunferência logo abaixo do joelho           | 24 a 56 cm |
+
+**Coxa** (padrão 40, 40, 52 e 58 cm)
+
+| Medida       | Onde medir                                           | Limites    |
+| ------------ | ---------------------------------------------------- | ---------- |
+| Comprimento  | De logo acima do joelho até a virilha                | 26 a 56 cm |
+| Joelho       | Circunferência logo acima do joelho                  | 28 a 64 cm |
+| Meio da coxa | Circunferência no meio da coxa                       | 32 a 84 cm |
+| Virilha      | Circunferência no alto da coxa, na altura da virilha | 36 a 92 cm |
+
+A perna é vista pelo lado de fora, com a frente (canela ou quadríceps) para cima.
+
+**Ajuste as medidas antes de desenhar:** o desenho acompanha a pele, então estica se elas
+mudarem depois. "Restaurar medidas" volta a parte atual ao padrão dela. Mudar as medidas não
+entra no histórico. Detalhes em `docs/adr/0008-antebraco-parametrico.md`,
+`docs/adr/0009-partes-do-corpo.md` e `docs/adr/0012-perna.md`.
 
 ### Projeto (salvar e abrir)
 
@@ -121,7 +141,7 @@ No modo **Ao vivo**, você move o membro enquanto grava: arraste para girar, e u
 do mouse para aproximar. **Parar** termina e mostra o vídeo; **Cancelar** ou Esc descarta. Aos 60 s
 a gravação para sozinha.
 
-No formato Em pé, o membro aparece em pé, com o punho (ou o cotovelo, no braço) embaixo. O vídeo
+No formato Em pé, o membro aparece em pé, com a ponta de baixo (punho, cotovelo, tornozelo ou joelho) embaixo. O vídeo
 fica pronto em poucos segundos e abre numa janela, tocando em repetição:
 
 - **Compartilhar** manda o vídeo para outro app (WhatsApp, Instagram). Só aparece onde o sistema
@@ -192,7 +212,7 @@ tattdraw/
 ├─ apps/
 │  └─ web/                # o app: HTML, ponto de entrada e configuração do Vite
 ├─ packages/
-│  ├─ body/               # partes do corpo geradas por medidas (antebraço e braço)
+│  ├─ body/               # partes do corpo geradas por medidas (braço e perna)
 │  ├─ paint-engine/       # lógica de pintura, sem UI e sem three.js (testável)
 │  ├─ project-format/     # arquivo de projeto (.tattdraw) com versão, sem UI (testável)
 │  ├─ recorder/           # vídeo: movimento, formatos e gravação em MP4 (sem three.js)

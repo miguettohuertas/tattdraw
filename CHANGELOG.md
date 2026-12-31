@@ -8,6 +8,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Adicionado
 
+- Panturrilha e coxa no painel Corpo, com músculos e medidas próprias (ADR 0012).
+- `@tattdraw/viewer`: `cameraRange`, com testes. A câmera começa mostrando a parte inteira e não
+  entra na pele ao aproximar, qualquer que seja o tamanho dela.
+- `@tattdraw/body`: `tapered`, para membros que engrossam de ponta a ponta, como a coxa.
 - Vídeo para o cliente: o painel Vídeo (ícone de câmera) gera um MP4 com o membro girando em
   torno de si mesmo, a partir do enquadramento da tela. Formatos Quadrado, Em pé (o membro fica
   em pé) e Deitado; movimentos Volta inteira e Vai e volta; 6, 10 ou 15 s. O vídeo é gerado
@@ -63,6 +67,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Alterado
 
+- A luz acompanha a câmera: o lado de trás do membro não fica mais escuro ao girar.
 - Abaixo de 820 px, os botões de ícone da barra de cima ficaram mais estreitos (36 px, a altura
   não muda) e as cores mais juntas, para a barra continuar numa linha com o botão do vídeo.
 - Abaixo de 860 px, os botões de ícone ficaram um pouco mais estreitos (a altura não muda),
