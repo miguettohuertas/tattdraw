@@ -269,6 +269,12 @@ body {
   width: 300px;
 }
 
+/* Quatro partes não cabem numa linha: duas linhas de duas. */
+#body-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
 #body-fields {
   display: flex;
   flex-direction: column;
