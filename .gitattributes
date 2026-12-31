@@ -15,3 +15,7 @@ assets/**/*.jpeg  filter=lfs diff=lfs merge=lfs -text
 assets/**/*.exr   filter=lfs diff=lfs merge=lfs -text
 assets/**/*.hdr   filter=lfs diff=lfs merge=lfs -text
 assets/**/*.ktx2  filter=lfs diff=lfs merge=lfs -text
+
+# A malha dos corpos é pequena (439 kB) e os testes precisam dela: fica no Git comum.
+packages/body/data/*.bin binary
+*.webp binary
