@@ -1,12 +1,12 @@
-import { BODY_PARTS, clampBodyMeasurements } from '@tattdraw/body';
-import type { BodyPartId, LimbMeasurements } from '@tattdraw/body';
+import { BODY_PARTS, clampBodyMeasurements, isPieceId } from '@tattdraw/body';
+import type { BodyPartId, BodySex, LimbMeasurements, PartId } from '@tattdraw/body';
 
 /**
  * O "índice" de um projeto: tudo o que não é imagem. Vira o arquivo `project.json` dentro do
  * `.tattdraw` e o registro do projeto no armazenamento do aparelho.
  *
  * Os pixels de cada camada ficam à parte, num PNG por camada (`LayerManifest.image`). A malha do
- * corpo não é guardada: ela é refeita a partir das medidas, que ocupam poucos bytes.
+ * corpo não é guardada: ela vem do app (corpo realista) ou é refeita a partir das medidas.
  */
 export interface ProjectManifest {
   format: typeof PROJECT_FORMAT;
@@ -18,15 +18,18 @@ export interface ProjectManifest {
   updatedAt: string;
   /** Lado da textura em que o projeto foi desenhado, em pixels. Só informativo. */
   textureSize: number;
+  /** Corpo masculino ou feminino. */
+  bodySex: BodySex;
   /** Parte do corpo aberta quando o projeto foi salvo. */
-  currentPart: BodyPartId;
+  currentPart: PartId;
   /** Partes que já foram abertas, cada uma com as suas medidas e camadas. */
   parts: PartManifest[];
 }
 
 export interface PartManifest {
-  id: BodyPartId;
-  measurements: LimbMeasurements;
+  id: PartId;
+  /** Só nos membros simples, feitos a partir de medidas; `null` nas peças do corpo. */
+  measurements: LimbMeasurements | null;
   activeLayerId: string;
   /** De baixo para cima, como em todo o projeto. */
   layers: LayerManifest[];
@@ -46,8 +49,11 @@ export const PROJECT_FORMAT = 'tattdraw-project';
 /**
  * Versão do formato. Suba este número a cada mudança que um app antigo não saberia ler, e ensine
  * `parseManifest` a converter as versões anteriores (os arquivos dos clientes continuam valendo).
+ *
+ * - 1: só os membros simples (antebraço, braço, panturrilha, coxa), cada um com as suas medidas.
+ * - 2: peças do corpo realista, masculino ou feminino, sem medidas. Tudo da 1 continua valendo.
  */
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 
 /** Erro de um arquivo que não dá para abrir. A mensagem é para o usuário. */
 export class ProjectFormatError extends Error {
@@ -60,7 +66,7 @@ const MAX_NAME_LENGTH = 80;
 const MAX_LAYERS_PER_PART = 32;
 
 /** Onde fica o PNG de uma camada, dentro do projeto. */
-export function layerImagePath(partId: BodyPartId, layerId: string): string {
+export function layerImagePath(partId: PartId, layerId: string): string {
   return `parts/${partId}/${layerId}.png`;
 }
 
@@ -83,7 +89,7 @@ export function parseManifest(value: unknown): ProjectManifest {
       'Este projeto foi salvo numa versão mais nova do TattDraw. Atualize o app para abri-lo.',
     );
   }
-  // Quando houver a versão 2, as conversões entram aqui: `if (version === 1) root = de1para2(root)`.
+  // A versão 1 não tem `bodySex`; o resto dela é igual, então a leitura abaixo serve para as duas.
 
   const partsValue = root.parts;
   if (!Array.isArray(partsValue)) {
@@ -98,7 +104,7 @@ export function parseManifest(value: unknown): ProjectManifest {
     parts.push(part);
   }
 
-  const currentPart = isBodyPartId(root.currentPart) ? root.currentPart : (parts[0]?.id ?? null);
+  const currentPart = isPartId(root.currentPart) ? root.currentPart : (parts[0]?.id ?? null);
   if (!currentPart) {
     throw new ProjectFormatError('O projeto está danificado (parte do corpo desconhecida).');
   }
@@ -114,6 +120,7 @@ export function parseManifest(value: unknown): ProjectManifest {
       typeof textureSize === 'number' && Number.isInteger(textureSize) && textureSize > 0
         ? textureSize
         : 2048,
+    bodySex: root.bodySex === 'female' ? 'female' : 'male',
     currentPart,
     parts,
   };
@@ -122,20 +129,13 @@ export function parseManifest(value: unknown): ProjectManifest {
 function parsePart(value: unknown): PartManifest {
   const part = asObject(value, 'O projeto está danificado (parte do corpo inválida).');
   const id = part.id;
-  if (!isBodyPartId(id)) {
+  if (!isPartId(id)) {
     throw new ProjectFormatError(
       'O projeto tem uma parte do corpo que este app não conhece. Atualize o app para abri-lo.',
     );
   }
 
-  const m = asObject(part.measurements, `O projeto está danificado (medidas de ${id}).`);
-  const defaults = BODY_PARTS[id].defaults;
-  const measurements = clampBodyMeasurements(id, {
-    lengthCm: finiteOr(m.lengthCm, defaults.lengthCm),
-    distalCm: finiteOr(m.distalCm, defaults.distalCm),
-    peakCm: finiteOr(m.peakCm, defaults.peakCm),
-    proximalCm: finiteOr(m.proximalCm, defaults.proximalCm),
-  });
+  const measurements = isPieceId(id) ? null : parseMeasurements(part.measurements, id);
 
   const layersValue = part.layers;
   if (!Array.isArray(layersValue) || layersValue.length === 0) {
@@ -162,7 +162,18 @@ function parsePart(value: unknown): PartManifest {
   return { id, measurements, activeLayerId, layers };
 }
 
-function parseLayer(value: unknown, partId: BodyPartId): LayerManifest {
+function parseMeasurements(value: unknown, id: BodyPartId): LimbMeasurements {
+  const m = asObject(value, `O projeto está danificado (medidas de ${id}).`);
+  const defaults = BODY_PARTS[id].defaults;
+  return clampBodyMeasurements(id, {
+    lengthCm: finiteOr(m.lengthCm, defaults.lengthCm),
+    distalCm: finiteOr(m.distalCm, defaults.distalCm),
+    peakCm: finiteOr(m.peakCm, defaults.peakCm),
+    proximalCm: finiteOr(m.proximalCm, defaults.proximalCm),
+  });
+}
+
+function parseLayer(value: unknown, partId: PartId): LayerManifest {
   const layer = asObject(value, `O projeto está danificado (camada inválida em ${partId}).`);
   const id = layer.id;
   if (typeof id !== 'string' || !SAFE_ID.test(id)) {
@@ -185,8 +196,8 @@ function parseLayer(value: unknown, partId: BodyPartId): LayerManifest {
   };
 }
 
-function isBodyPartId(value: unknown): value is BodyPartId {
-  return typeof value === 'string' && Object.hasOwn(BODY_PARTS, value);
+function isPartId(value: unknown): value is PartId {
+  return isPieceId(value) || (typeof value === 'string' && Object.hasOwn(BODY_PARTS, value));
 }
 
 function asObject(value: unknown, message: string): Record<string, unknown> {
