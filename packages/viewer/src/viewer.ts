@@ -14,6 +14,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BODY_PARTS, clampBodyMeasurements } from '@tattdraw/body';
 import type { BodyPartId, LimbMeasurements } from '@tattdraw/body';
 import { createBodyGeometry, disposeBodyGeometry } from './body-geometry';
+import { cameraRange } from './camera-range';
+import type { CameraRange } from './camera-range';
 import { attachDecalInput } from './decal-input';
 import { DecalTool } from './decal-tool';
 import type { DecalSettings } from './decal-tool';
@@ -188,12 +190,17 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
   scene.background = new Color(0x1d1d22);
 
   const camera = new PerspectiveCamera(BASE_FOV, 1, 0.01, 10);
-  camera.position.set(0, 0.08, 0.5);
 
   scene.add(new AmbientLight(0xffffff, 0.6));
   const keyLight = new DirectionalLight(0xffffff, 2.2);
-  keyLight.position.set(1, 2, 1.5);
   scene.add(keyLight);
+  /**
+   * A luz principal acompanha a câmera, sempre vindo de cima e da direita de quem olha. Fixa na
+   * cena, ela deixaria no escuro o lado de trás do membro, como a panturrilha.
+   */
+  const aimLight = (): void => {
+    keyLight.position.set(1, 2, 1.5).applyQuaternion(camera.quaternion);
+  };
 
   /**
    * Um "documento" por parte do corpo: as medidas e a superfície de pintura (com as camadas e o
@@ -255,6 +262,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     body.geometry = createBodyGeometry(partId, current.measurements);
     decal.syncGeometry();
     disposeBodyGeometry(old);
+    updateCameraRange();
   };
 
   /** Há uma gravação de vídeo em andamento (veja `beginVideoCapture`). */
@@ -276,22 +284,30 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
   // OrbitControls: arrastar gira, pinça/roda dá zoom, botão direito arrasta a cena.
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
-  controls.minDistance = 0.12;
   controls.maxDistance = 1.5;
-  // Guarda a posição inicial da câmera, para voltar a ela ao trocar de parte do corpo.
-  controls.saveState();
+
+  /** Acerta o limite de aproximação para o tamanho da parte atual (veja `cameraRange`). */
+  const updateCameraRange = (): CameraRange => {
+    const halfWidthTan = Math.tan(MathUtils.degToRad(BASE_FOV / 2)) * MIN_ASPECT;
+    const range = cameraRange(BODY_PARTS[partId].shape, current.measurements, halfWidthTan);
+    controls.minDistance = range.min;
+    return range;
+  };
 
   /**
-   * Volta a câmera à posição inicial. Com o amortecimento ligado, um giro recente ainda tem
+   * Leva a câmera à posição inicial da parte atual, em que ela aparece inteira. Com o amortecimento ligado, um giro recente ainda tem
    * "embalo" guardado, que continuaria girando a câmera depois de voltar. Uma atualização sem
-   * amortecimento gasta esse embalo de uma vez; só então voltamos à posição salva.
+   * amortecimento gasta esse embalo de uma vez; só então voltamos à posição inicial.
    */
   const resetCamera = (): void => {
+    const { start } = updateCameraRange();
+    controls.position0.set(0, 0.16, 1).setLength(start);
     controls.enableDamping = false;
     controls.update();
     controls.reset();
     controls.enableDamping = true;
   };
+  resetCamera();
 
   /**
    * Mostra a parte `id` (criando o documento dela, se preciso): troca a textura e a malha, volta
@@ -345,6 +361,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
   const drawFrame = (): void => {
     if (rebuildPending) rebuild();
     controls.update();
+    aimLight();
     current.surface.flush();
     renderer.render(scene, camera);
   };
@@ -361,6 +378,7 @@ export function createViewer(canvas: HTMLCanvasElement, options: ViewerOptions =
     controls.update();
     controls.enableDamping = true;
     controls.enabled = false;
+    aimLight(); // antes de girar a câmera para o vídeo em pé: a luz do vídeo é a da tela
 
     // O enquadramento é calculado com a câmera da tela, antes de mudar o tamanho.
     const framing = videoFraming(camera.fov, camera.aspect, width, height);
