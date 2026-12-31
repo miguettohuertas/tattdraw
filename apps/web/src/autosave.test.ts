@@ -15,6 +15,7 @@ function fakeSource() {
     layers,
     encoded,
     getProjectState: (): ProjectState => ({
+      bodySex: 'male',
       currentPart: 'forearm',
       textureSize: 2048,
       parts: [

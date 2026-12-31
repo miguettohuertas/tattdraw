@@ -30,6 +30,7 @@ export async function openInViewer(
   const bitmaps: ImageBitmap[] = [];
   try {
     const project: ProjectToLoad = {
+      bodySex: manifest.bodySex,
       currentPart: manifest.currentPart,
       parts: await Promise.all(
         manifest.parts.map(async (part) => ({
