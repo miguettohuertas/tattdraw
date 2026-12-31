@@ -8,6 +8,13 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Adicionado
 
+- Corpo inteiro realista, masculino e feminino, e 19 partes para separar: cabeça, pescoço, tronco,
+  braços e pernas inteiros ou em partes, mãos e pés (ADR 0013).
+- Tela de início, com para que serve o app, como usar e a escolha do corpo, e tela para escolher a
+  parte tocando no corpo 3D ou numa lista.
+- O desenho feito numa parte aparece no corpo inteiro e nas outras partes que mostram a mesma pele.
+- Botões Frente, Costas, Direita e Esquerda no editor.
+- `tools/build-body.mjs`, que gera os corpos a partir dos arquivos do MakeHuman (CC0).
 - Panturrilha e coxa no painel Corpo, com músculos e medidas próprias (ADR 0012).
 - `@tattdraw/viewer`: `cameraRange`, com testes. A câmera começa mostrando a parte inteira e não
   entra na pele ao aproximar, qualquer que seja o tamanho dela.
@@ -67,6 +74,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Alterado
 
+- O pincel mede a distância na pele, em 3D: o traço atravessa as costuras da textura sem cortar.
+- A câmera aproxima para onde o cursor ou a pinça aponta e gira em volta do que está na tela.
+- Formato de projeto versão 2. Projetos antigos abrem como eram, com os membros simples e as medidas
+  em centímetros, que não existem nos projetos novos.
 - A luz acompanha a câmera: o lado de trás do membro não fica mais escuro ao girar.
 - Abaixo de 820 px, os botões de ícone da barra de cima ficaram mais estreitos (36 px, a altura
   não muda) e as cores mais juntas, para a barra continuar numa linha com o botão do vídeo.

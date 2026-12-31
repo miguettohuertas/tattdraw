@@ -23,3 +23,4 @@ Como criar um novo:
 | [0010](0010-salvar-projeto.md)                | Salvar projeto: no aparelho e em arquivo .tattdraw     | Aceita   |
 | [0011](0011-video.md)                         | Vídeo: em MP4, com o membro girando sozinho ou ao vivo | Aceita   |
 | [0012](0012-perna.md)                         | Perna: panturrilha e coxa, câmera no tamanho da parte  | Aceita   |
+| [0013](0013-corpo-inteiro.md)                 | Corpo inteiro, cortado em peças, com pincel em 3D      | Aceita   |
