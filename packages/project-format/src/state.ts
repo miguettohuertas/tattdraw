@@ -107,8 +107,13 @@ export function planSave(state: ProjectState, saved: ReadonlyMap<string, number>
 /**
  * Nome sugerido para o arquivo exportado: `maria-silva-2026-12-07.tattdraw`.
  * Sem acentos, espaços ou símbolos, para funcionar em qualquer sistema e ao mandar por mensagem.
+ * Outra `extension` (com o ponto) serve para os arquivos que saem do projeto, como o vídeo.
  */
-export function projectFileName(name: string, date: Date = new Date()): string {
+export function projectFileName(
+  name: string,
+  date: Date = new Date(),
+  extension: string = PROJECT_EXTENSION,
+): string {
   const slug = name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -122,7 +127,7 @@ export function projectFileName(name: string, date: Date = new Date()): string {
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
-  return `${slug || 'projeto'}-${day}${PROJECT_EXTENSION}`;
+  return `${slug || 'projeto'}-${day}${extension}`;
 }
 
 export const PROJECT_EXTENSION = '.tattdraw';

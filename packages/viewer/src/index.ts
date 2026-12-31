@@ -1,5 +1,5 @@
 export { createViewer } from './viewer';
-export type { ProjectState, ProjectToLoad, Viewer, ViewerOptions } from './viewer';
+export type { ProjectState, ProjectToLoad, VideoCapture, Viewer, ViewerOptions } from './viewer';
 export type { Brush } from './paint-input';
 export type { DecalSettings } from './decal-tool';
 export type {

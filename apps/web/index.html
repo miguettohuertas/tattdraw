@@ -106,6 +106,17 @@
           title="Importar imagem (carimbo)"
         ></button>
         <input id="image-file" type="file" accept="image/*" hidden />
+        <button
+          id="video-toggle"
+          class="icon"
+          data-icon="video"
+          type="button"
+          aria-expanded="false"
+          aria-pressed="false"
+          aria-controls="video-panel"
+          aria-label="Vídeo: gravar para o cliente"
+          title="Vídeo: gravar para o cliente"
+        ></button>
       </div>
 
       <!-- Painel Projeto: nome, salvamento no aparelho e arquivos (src/project-panel.ts). -->
@@ -145,6 +156,41 @@
         <p class="panel-note">Ajuste antes de desenhar: o desenho estica junto com a pele.</p>
         <div class="panel-actions">
           <button id="body-reset" type="button">Restaurar medidas</button>
+        </div>
+      </section>
+
+      <!-- Painel Vídeo: formato, movimento e duração (src/video-panel.ts). -->
+      <section id="video-panel" class="panel" aria-label="Vídeo" hidden>
+        <!-- Os botões de cada escolha são criados por src/video-panel.ts. -->
+        <span class="panel-label" id="video-format-label">Formato</span>
+        <div
+          id="video-formats"
+          class="segmented"
+          role="group"
+          aria-labelledby="video-format-label"
+        ></div>
+        <span class="panel-label" id="video-motion-label">Movimento</span>
+        <div
+          id="video-motions"
+          class="segmented"
+          role="group"
+          aria-labelledby="video-motion-label"
+        ></div>
+        <div id="video-duration-field">
+          <span class="panel-label" id="video-duration-label">Duração</span>
+          <div
+            id="video-durations"
+            class="segmented"
+            role="group"
+            aria-labelledby="video-duration-label"
+          ></div>
+        </div>
+        <p id="video-hint" class="panel-note" aria-live="polite"></p>
+        <p class="panel-note">
+          O vídeo começa do jeito que a tela está: aproxime e gire até a tatuagem aparecer bem.
+        </p>
+        <div class="panel-actions">
+          <button id="video-record" class="primary" type="button">Gravar vídeo</button>
         </div>
       </section>
 
@@ -221,6 +267,28 @@
         Aplicar
       </button>
     </div>
+
+    <!-- Enquanto o vídeo é gerado: progresso e Cancelar (src/video-panel.ts). No modo ao vivo,
+         esta camada também recebe os gestos, e aparece o botão Parar. -->
+    <div id="video-progress" class="sheet" role="dialog" aria-label="Gravação do vídeo" hidden>
+      <p id="video-live-hint" hidden>Arraste para girar. Pinça ou roda do mouse para aproximar.</p>
+      <span id="video-progress-label" aria-live="polite">Gerando o vídeo…</span>
+      <progress id="video-progress-bar" max="1" value="0"></progress>
+      <button id="video-stop" class="primary" type="button" hidden>Parar</button>
+      <button id="video-cancel" type="button" title="Cancelar (Esc)">Cancelar</button>
+    </div>
+
+    <!-- O vídeo pronto: assistir, compartilhar ou baixar (src/video-panel.ts). -->
+    <dialog id="video-result" class="sheet" aria-labelledby="video-result-title">
+      <h2 id="video-result-title">Vídeo pronto</h2>
+      <video id="video-player" controls loop muted playsinline></video>
+      <p id="video-info" class="panel-note"></p>
+      <div class="panel-actions">
+        <button id="video-share" class="primary" type="button" hidden>Compartilhar</button>
+        <button id="video-download" type="button">Baixar</button>
+        <button id="video-close" type="button" autofocus>Fechar</button>
+      </div>
+    </dialog>
 
     <div id="toast" role="status" hidden></div>
     <div id="hud" aria-live="off"></div>

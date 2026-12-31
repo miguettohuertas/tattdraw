@@ -109,6 +109,10 @@ describe('projectFileName', () => {
     expect(projectFileName('★★★', day)).toBe('projeto-2026-12-07.tattdraw');
   });
 
+  it('aceita outra extensão, para o vídeo do projeto', () => {
+    expect(projectFileName('Maria José', day, '.mp4')).toBe('maria-jose-2026-12-07.mp4');
+  });
+
   it('corta nomes compridos sem deixar hífen no fim', () => {
     const name = projectFileName('a'.repeat(39) + ' bcd', day);
     expect(name).toBe('a'.repeat(39) + '-2026-12-07.tattdraw');

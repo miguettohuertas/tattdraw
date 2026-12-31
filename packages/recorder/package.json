@@ -1,0 +1,13 @@
+{
+  "name": "@tattdraw/recorder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gravação do vídeo do TattDraw: o movimento da câmera, os formatos e a codificação em MP4 (ou WebM). Não depende de three.js.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8"
+  }
+}

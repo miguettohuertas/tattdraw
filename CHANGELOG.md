@@ -8,6 +8,18 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Adicionado
 
+- Vídeo para o cliente: o painel Vídeo (ícone de câmera) gera um MP4 com o membro girando em
+  torno de si mesmo, a partir do enquadramento da tela. Formatos Quadrado, Em pé (o membro fica
+  em pé) e Deitado; movimentos Volta inteira e Vai e volta; 6, 10 ou 15 s. O vídeo é gerado
+  quadro a quadro, sem perder quadros em aparelhos lentos, e abre numa janela com
+  **Compartilhar** e **Baixar** (ADR 0011).
+- Modo **Ao vivo** no painel Vídeo: a pessoa gira o membro com o dedo ou o mouse e aproxima com a
+  pinça ou a roda enquanto grava, por até 60 s. O movimento é suavizado e tem embalo ao soltar.
+- Pacote `@tattdraw/recorder`: movimento, formatos, escolha do codec (MP4 com H.264, ou WebM) e
+  gravação com o Mediabunny, carregado só na hora de gravar. Com testes.
+- `@tattdraw/viewer`: `beginVideoCapture`, que prepara a cena no tamanho do vídeo e devolve tudo
+  como estava ao terminar, e `videoFraming`, com testes.
+- `@tattdraw/project-format`: `projectFileName` aceita outra extensão (usada no `.mp4`).
 - Salvar projeto: o trabalho é salvo sozinho no aparelho (IndexedDB) pouco depois de cada
   mudança e volta ao abrir o app. Só as camadas alteradas são regravadas (ADR 0010).
 - Painel Projeto (ícone de pasta) com nome do projeto, hora do último salvamento, **Novo**,
@@ -51,6 +63,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as
 
 ### Alterado
 
+- Abaixo de 820 px, os botões de ícone da barra de cima ficaram mais estreitos (36 px, a altura
+  não muda) e as cores mais juntas, para a barra continuar numa linha com o botão do vídeo.
 - Abaixo de 860 px, os botões de ícone ficaram um pouco mais estreitos (a altura não muda),
   para a barra continuar numa linha com o botão novo do projeto.
 - Num campo de texto, as teclas B, E, [, ], Ctrl+Z e Ctrl+Y agem no texto, não no desenho.
